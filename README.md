@@ -5,17 +5,15 @@ Every template uses the [`n8n-nodes-antsdata`](https://github.com/lancemuthu/n8n
 
 ## Templates
 
-| Template | File | Trigger | What it does | Endpoint (credits per 1,000 records) |
+| Template | File | Trigger | What it does | Endpoint (price per 1,000 records) |
 |---|---|---|---|---|
-| Amazon price monitor | [`amazon-price-monitor.json`](workflows/amazon-price-monitor.json) | Every 6 hours | Tracks product prices and flags drops / increases since the last run | `amazon-scraper/product` (0.55) |
-| Google Maps lead generation | [`google-maps-lead-generation.json`](workflows/google-maps-lead-generation.json) | Manual | Turns a Maps search into deduplicated leads with phone / website | `google-scraper/maps` (1) |
-| LinkedIn jobs tracker | [`linkedin-jobs-tracker.json`](workflows/linkedin-jobs-tracker.json) | Daily 09:00 | Returns only job posts that were not seen in previous runs | `linkedin-scraper/jobs` (1.2) |
+| Amazon price monitor | [`amazon-price-monitor.json`](workflows/amazon-price-monitor.json) | Every 6 hours | Tracks product prices and flags drops / increases since the last run | `amazon-scraper/product` ($0.55) |
+| Google Maps lead generation | [`google-maps-lead-generation.json`](workflows/google-maps-lead-generation.json) | Manual | Turns a Maps search into deduplicated leads with phone / website | `google-scraper/maps` ($1) |
+| LinkedIn jobs tracker | [`linkedin-jobs-tracker.json`](workflows/linkedin-jobs-tracker.json) | Daily 09:00 | Returns only job posts that were not seen in previous runs | `linkedin-scraper/jobs` ($1.20) |
 | Google SERP rank tracker | [`serp-rank-tracker.json`](workflows/serp-rank-tracker.json) | Daily 08:00 | Finds the organic position of your domain for each keyword | `serp/google/search` (see SERP pricing) |
-| GitHub trend discovery | [`github-trend-discovery.json`](workflows/github-trend-discovery.json) | Manual | Finds new repositories on a topic, enriches the top 5 and builds a Markdown digest | `github-scraper/repo-discover` + `repo-metadata` (2 each) |
-| YouTube comments insights | [`youtube-comments-insights.json`](workflows/youtube-comments-insights.json) | Manual | Collects comments and summarizes keyword sentiment and the most liked comments | `youtube-scraper/comments` (2) |
-| Web Unlocker to RAG chunks | [`web-unlocker-to-rag-chunks.json`](workflows/web-unlocker-to-rag-chunks.json) | Manual | Fetches pages as Markdown and splits them into chunks for a vector store | Web Unlocker, billed per page (see notes) |
-
-Prices are AntsData `priceCredits` values. 1 credit = $0.0003.
+| GitHub trend discovery | [`github-trend-discovery.json`](workflows/github-trend-discovery.json) | Manual | Finds new repositories on a topic, enriches the top 5 and builds a Markdown digest | `github-scraper/repo-discover` + `repo-metadata` ($2 each) |
+| YouTube comments insights | [`youtube-comments-insights.json`](workflows/youtube-comments-insights.json) | Manual | Collects comments and summarizes keyword sentiment and the most liked comments | `youtube-scraper/comments` ($2) |
+| Web Unlocker to RAG chunks | [`web-unlocker-to-rag-chunks.json`](workflows/web-unlocker-to-rag-chunks.json) | Manual | Fetches pages as Markdown and splits them into chunks for a vector store | Web Unlocker, from 1 credit / $0.0003 per page (see notes) |
 
 Running all seven templates once with their default limits cost about $0.13 in our tests.
 
