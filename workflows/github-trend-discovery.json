@@ -1,0 +1,161 @@
+{
+  "name": "AntsData · GitHub trend discovery",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## GitHub trend discovery\n\n1. Select your **AntsData API** credential on both AntsData nodes.\n2. Change the topic in **AntsData · Discover repositories** (query, languages).\n3. Run the workflow. It finds new repositories created in the last 30 days, keeps the top 5 by stars, enriches them with repository metadata and builds a Markdown digest.\n4. Send the digest by email, Slack or Lark/Feishu.\n\nCost: about $0.002 per repository.",
+        "width": 420,
+        "height": 320
+      },
+      "id": "e5242a71-d686-4864-881c-f67b28465ecf",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -460,
+        -200
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "3925be3d-e013-4c1e-8a20-8bfb85704919",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "endpoint",
+        "operation": "runAndWait",
+        "endpoint": "github-scraper/repo-discover",
+        "f_query": "mcp server",
+        "f_createdStartDate": "={{ $now.minus({ days: 30 }).toFormat('yyyy-MM-dd') }}",
+        "f_resultLimit": 10,
+        "options": {
+          "recordLimit": 10
+        }
+      },
+      "id": "c93b3241-7793-461a-8249-99c812dc5292",
+      "name": "AntsData · Discover repositories",
+      "type": "CUSTOM.antsData",
+      "typeVersion": 1,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// repo-discover returns one record with a repositories[] array. Keep the 5 most starred.\nconst repos = $input.all().flatMap((item) => item.json.repositories ?? []);\nreturn repos\n  .sort((a, b) => (b.starCount ?? 0) - (a.starCount ?? 0))\n  .slice(0, 5)\n  .map((r) => ({ json: { repositoryFullName: r.repositoryFullName } }));"
+      },
+      "id": "c7384e20-b313-49c9-87a5-480946514ae8",
+      "name": "Top repositories",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "endpoint",
+        "operation": "runAndWait",
+        "endpoint": "github-scraper/repo-metadata",
+        "f_repositoryFullName": "={{ $json.repositoryFullName }}",
+        "options": {
+          "recordLimit": 1
+        }
+      },
+      "id": "09d6ac8c-e383-4861-a3ee-327585fad4f6",
+      "name": "AntsData · Repository metadata",
+      "type": "CUSTOM.antsData",
+      "typeVersion": 1,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Builds a Markdown digest from the enriched repositories.\nconst rows = $input.all().map((item) => item.json).filter((r) => r.repositoryFullName);\nconst lines = rows.map((r, i) =>\n  `${i + 1}. **[${r.repositoryFullName}](https://github.com/${r.repositoryFullName})** · ⭐ ${r.starCount ?? '?'} · ${r.primaryLanguage ?? 'n/a'}\\n   ${r.description ?? ''}`,\n);\nreturn [{\n  json: {\n    title: `GitHub trend digest · ${new Date().toISOString().slice(0, 10)}`,\n    markdown: lines.join('\\n'),\n    repositories: rows.length,\n  },\n}];"
+      },
+      "id": "3edac46b-469d-4951-80fa-d6ab27e5f75e",
+      "name": "Build digest",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "AntsData · Discover repositories",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AntsData · Discover repositories": {
+      "main": [
+        [
+          {
+            "node": "Top repositories",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Top repositories": {
+      "main": [
+        [
+          {
+            "node": "AntsData · Repository metadata",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AntsData · Repository metadata": {
+      "main": [
+        [
+          {
+            "node": "Build digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": [
+    {
+      "name": "AntsData"
+    },
+    {
+      "name": "GitHub"
+    },
+    {
+      "name": "Research"
+    }
+  ]
+}

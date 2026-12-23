@@ -1,0 +1,106 @@
+{
+  "name": "AntsData · YouTube comments insights",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## YouTube comments insights\n\n1. Select your **AntsData API** credential on the AntsData node.\n2. Set **videoUrl** on the AntsData node.\n3. Run the workflow. **Summarize comments** counts positive and negative keywords and lists the most liked comments.\n4. For deeper analysis, replace the summary node with an AI node (for example OpenAI or an AI Agent) and pass the comment texts.\n\nCost: about $0.002 per comment.",
+        "width": 420,
+        "height": 320
+      },
+      "id": "29858cd3-ac44-4a2a-902c-8b0bd2239cf4",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -460,
+        -200
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "71d8b838-607f-483f-911c-959cf6cb9650",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "endpoint",
+        "operation": "runAndWait",
+        "endpoint": "youtube-scraper/comments",
+        "f_videoUrl": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+        "f_resultLimit": 20,
+        "options": {
+          "recordLimit": 20
+        }
+      },
+      "id": "1e3d8939-26b2-4299-955c-156f490c6185",
+      "name": "AntsData · YouTube comments",
+      "type": "CUSTOM.antsData",
+      "typeVersion": 1,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Lightweight keyword-based summary. Swap in an AI node for real sentiment analysis.\nconst POSITIVE = ['love', 'great', 'amazing', 'best', 'awesome', 'good', 'nice', 'perfect', 'legend'];\nconst NEGATIVE = ['bad', 'hate', 'worst', 'boring', 'terrible', 'awful', 'scam', 'disappoint'];\n\nconst comments = $input.all()\n  .map((item) => item.json)\n  .filter((c) => !c._error)\n  .map((c) => ({\n    text: String(c.comment_text ?? c.commentText ?? c.text ?? ''),\n    likes: Number(c.likes ?? c.likeCount ?? 0) || 0,\n    author: c.username ?? c.author ?? null,\n  }))\n  .filter((c) => c.text);\n\nconst countHits = (words) =>\n  comments.filter((c) => words.some((w) => c.text.toLowerCase().includes(w))).length;\n\nreturn [{\n  json: {\n    totalComments: comments.length,\n    positiveMentions: countHits(POSITIVE),\n    negativeMentions: countHits(NEGATIVE),\n    topComments: [...comments].sort((a, b) => b.likes - a.likes).slice(0, 5),\n  },\n}];"
+      },
+      "id": "d2cb3131-369e-4474-b195-84fff565a97a",
+      "name": "Summarize comments",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "AntsData · YouTube comments",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AntsData · YouTube comments": {
+      "main": [
+        [
+          {
+            "node": "Summarize comments",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": [
+    {
+      "name": "AntsData"
+    },
+    {
+      "name": "YouTube"
+    },
+    {
+      "name": "Social listening"
+    }
+  ]
+}

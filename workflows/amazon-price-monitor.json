@@ -1,0 +1,140 @@
+{
+  "name": "AntsData · Amazon price monitor",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Amazon price monitor\n\n1. Select your **AntsData API** credential on the AntsData node.\n2. Edit the product list in **Products to watch**. Keep **marketplaceCountryCode** and **postalCode** set to a delivery location in that marketplace, otherwise Amazon may return no price.\n3. Activate the workflow. Prices are compared with the previous run (stored in workflow static data, which only persists for active workflows).\n4. Connect Slack, email or Google Sheets after **Compare with last price** to get alerts.\n\nCost: about $0.00055 per product per run.",
+        "width": 420,
+        "height": 320
+      },
+      "id": "2cc43d79-5564-4075-a2cd-7057daf4d32d",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -460,
+        -200
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 6
+            }
+          ]
+        }
+      },
+      "id": "bb7cd688-5888-4b93-bbe7-ba2f8dc3e31c",
+      "name": "Schedule Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// One item per Amazon product page you want to monitor.\n// Set marketplaceCountryCode and postalCode to a delivery location in that marketplace.\n// Without them the page may show \"cannot be shipped\" and return no price.\nreturn [\n  { json: { productUrl: 'https://www.amazon.com/dp/B09LK1P1RD', marketplaceCountryCode: 'US', postalCode: '10001' } },\n];"
+      },
+      "id": "6949931e-7e02-4ced-a0cd-30634547565d",
+      "name": "Products to watch",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "endpoint",
+        "operation": "runAndWait",
+        "endpoint": "amazon-scraper/product",
+        "f_productUrl": "={{ $json.productUrl }}",
+        "f_marketplaceCountryCode": "={{ $json.marketplaceCountryCode }}",
+        "f_postalCode": "={{ $json.postalCode }}",
+        "options": {
+          "recordLimit": 1
+        }
+      },
+      "id": "0a9460b1-e4da-4469-b129-b6afb07c324c",
+      "name": "AntsData · Amazon product",
+      "type": "CUSTOM.antsData",
+      "typeVersion": 1,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Compares each product's current price with the price stored from the previous run.\nconst store = $getWorkflowStaticData('global');\nstore.prices = store.prices || {};\n\nconst toNumber = (v) => {\n  const n = parseFloat(String(v ?? '').replace(/[^0-9.]/g, ''));\n  return Number.isFinite(n) ? n : null;\n};\n\nconst out = [];\nfor (const item of $input.all()) {\n  const p = item.json;\n  if (p._error || !p.asin) {\n    out.push({ json: { status: 'error', productUrl: p._input?.productUrl, error: p._error ?? 'no product data' } });\n    continue;\n  }\n  const price = toNumber(p.buybox?.buyboxPriceAmount ?? p.priceAmount);\n  const previous = store.prices[p.asin] ?? null;\n  let status = 'baseline';\n  if (previous !== null && price !== null) {\n    status = price < previous ? 'price_dropped' : price > previous ? 'price_increased' : 'unchanged';\n  }\n  if (price !== null) store.prices[p.asin] = price;\n\n  out.push({\n    json: {\n      status,\n      asin: p.asin,\n      title: p.title,\n      price,\n      previousPrice: previous,\n      change: previous !== null && price !== null ? +(price - previous).toFixed(2) : null,\n      currency: p.currency ?? null,\n      rating: p.rating ?? null,\n      reviewCount: p.reviewCount ?? null,\n      productUrl: p.productUrl ?? p._input?.productUrl,\n      checkedAt: new Date().toISOString(),\n    },\n  });\n}\nreturn out;"
+      },
+      "id": "b1a2ab90-08bb-498f-802b-55cf73fdc79d",
+      "name": "Compare with last price",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Products to watch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Products to watch": {
+      "main": [
+        [
+          {
+            "node": "AntsData · Amazon product",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AntsData · Amazon product": {
+      "main": [
+        [
+          {
+            "node": "Compare with last price",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": [
+    {
+      "name": "AntsData"
+    },
+    {
+      "name": "Amazon"
+    },
+    {
+      "name": "E-commerce"
+    }
+  ]
+}

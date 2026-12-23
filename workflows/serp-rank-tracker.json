@@ -1,0 +1,136 @@
+{
+  "name": "AntsData · Google SERP rank tracker",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Google SERP rank tracker\n\n1. Select your **AntsData API** credential on the AntsData node.\n2. Edit **Keywords**: each item has a query and the domain you want to track.\n3. Run or activate the workflow. **Find rank** returns the position of your domain in the organic results (null if not on the page).\n4. Append the result to Google Sheets to build a daily ranking history.\n\nCost: about $0.001 per keyword.",
+        "width": 420,
+        "height": 320
+      },
+      "id": "439490bf-59bb-4034-aa2c-423e1974f404",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -460,
+        -200
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      },
+      "id": "5637d01b-bf19-4905-8f1d-dead17245dc4",
+      "name": "Schedule Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// One item per keyword to track.\nreturn [\n  { json: { query: 'n8n web scraping', targetDomain: 'n8n.io' } },\n];"
+      },
+      "id": "a8ad271d-5663-4b39-b3e9-f15fa3489553",
+      "name": "Keywords",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "endpoint",
+        "operation": "runAndWait",
+        "endpoint": "google/search",
+        "f_query": "={{ $json.query }}"
+      },
+      "id": "81834c9c-2449-4b00-82e6-c5e27c4bca5e",
+      "name": "AntsData · Google search",
+      "type": "CUSTOM.antsData",
+      "typeVersion": 1,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Finds the first organic result that belongs to the target domain.\nconst keyword = $('Keywords').item.json;\nconst organic = $json.organicResults?.organic ?? [];\nconst domain = String(keyword.targetDomain).toLowerCase();\nconst page = Number(keyword.page ?? 1);\n\nconst index = organic.findIndex((r) =>\n  [r.url_shown, r.url, r.link].some((u) => String(u ?? '').toLowerCase().includes(domain)),\n);\nconst hit = index >= 0 ? organic[index] : null;\nconst pos = hit ? Number(hit.pos ?? index + 1) : null;\n\nreturn {\n  json: {\n    query: keyword.query,\n    targetDomain: keyword.targetDomain,\n    rank: pos === null ? null : (page - 1) * 10 + pos,\n    matchedUrl: hit?.url ?? hit?.link ?? null,\n    matchedTitle: hit?.title ?? null,\n    resultsChecked: organic.length,\n    checkedAt: new Date().toISOString(),\n  },\n};"
+      },
+      "id": "97e7eef8-ecc2-48fe-8628-00c3b8f8cc2b",
+      "name": "Find rank",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Keywords",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Keywords": {
+      "main": [
+        [
+          {
+            "node": "AntsData · Google search",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AntsData · Google search": {
+      "main": [
+        [
+          {
+            "node": "Find rank",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": [
+    {
+      "name": "AntsData"
+    },
+    {
+      "name": "SERP"
+    },
+    {
+      "name": "SEO"
+    }
+  ]
+}

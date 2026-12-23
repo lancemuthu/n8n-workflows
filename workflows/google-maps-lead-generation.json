@@ -1,0 +1,130 @@
+{
+  "name": "AntsData · Google Maps lead generation",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Google Maps lead generation\n\n1. Select your **AntsData API** credential on the AntsData node.\n2. Edit the search phrases in **Search queries** (for example \"glassware distributor Hamburg\").\n3. Run the workflow. **Extract leads** keeps only businesses with a phone number or website and removes duplicates.\n4. Send the result to Google Sheets or your CRM.\n\nCost: about $0.001 per place returned.",
+        "width": 420,
+        "height": 320
+      },
+      "id": "238d1b50-0949-4fba-b308-82011cdac3a6",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -460,
+        -200
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "bd04a89a-abd0-40ad-9a01-d0dbb01fc32e",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// One item per Google Maps search.\nreturn [\n  { json: { query: 'glassware distributor Hamburg' } },\n];"
+      },
+      "id": "c70467b7-b0bf-4bff-81d0-d2ee49748ca2",
+      "name": "Search queries",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "endpoint",
+        "operation": "runAndWait",
+        "endpoint": "google-scraper/maps",
+        "f_query": "={{ $json.query }}",
+        "f_resultLimit": 20,
+        "options": {
+          "recordLimit": 20
+        }
+      },
+      "id": "f2986e45-2cf8-4bf9-ba64-827a6e21d799",
+      "name": "AntsData · Google Maps",
+      "type": "CUSTOM.antsData",
+      "typeVersion": 1,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Each AntsData record contains a places[] array. Flatten it into one lead per business.\nconst seen = new Set();\nconst leads = [];\nfor (const item of $input.all()) {\n  const query = item.json._input?.query;\n  for (const place of item.json.places ?? []) {\n    if (!place.phone && !place.websiteUrl) continue;\n    const key = place.placeId ?? place.title + '|' + place.address;\n    if (seen.has(key)) continue;\n    seen.add(key);\n    leads.push({\n      json: {\n        name: place.title,\n        phone: place.phone ?? null,\n        website: place.websiteUrl ?? null,\n        address: place.address ?? null,\n        rating: place.rating ?? null,\n        reviewCount: place.reviewCount ?? null,\n        categories: (place.categories ?? []).join(', '),\n        latitude: place.lat ?? null,\n        longitude: place.lng ?? null,\n        placeId: place.placeId ?? null,\n        query,\n      },\n    });\n  }\n}\nreturn leads;"
+      },
+      "id": "476b479d-afa8-4b47-bfc5-aa08ab95e3e0",
+      "name": "Extract leads",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Search queries",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search queries": {
+      "main": [
+        [
+          {
+            "node": "AntsData · Google Maps",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AntsData · Google Maps": {
+      "main": [
+        [
+          {
+            "node": "Extract leads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": [
+    {
+      "name": "AntsData"
+    },
+    {
+      "name": "Google Maps"
+    },
+    {
+      "name": "Lead generation"
+    }
+  ]
+}

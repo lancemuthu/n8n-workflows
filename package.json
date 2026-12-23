@@ -1,0 +1,21 @@
+{
+  "name": "antsdata-n8n-workflows",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Ready-to-import n8n workflow templates powered by the AntsData scraping API",
+  "license": "MIT",
+  "author": "lancemuthu (Antsdata)",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/lancemuthu/n8n-workflows.git"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "validate": "node scripts/validate.mjs",
+    "use:custom": "node scripts/set-node-type.mjs custom",
+    "use:npm": "node scripts/set-node-type.mjs npm"
+  }
+}
