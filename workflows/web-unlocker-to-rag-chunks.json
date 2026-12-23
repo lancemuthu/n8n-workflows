@@ -3,7 +3,7 @@
   "nodes": [
     {
       "parameters": {
-        "content": "## Web Unlocker to RAG chunks\n\n1. Select your **AntsData API** credential on the AntsData node.\n2. Edit the page list in **URLs**.\n3. Run the workflow. Each page is fetched as Markdown and split into overlapping chunks ready for a vector store.\n4. Connect an embeddings node and a vector store (Pinecone, Qdrant, Supabase, etc.) after **Chunk markdown**.\n\nCost: at least $0.0009 per page (1 credit). The exact amount depends on page size and anti-bot difficulty; typical pages cost about $0.0018. Pages that cannot be reached are not charged, but a target page that returns 404 is still charged.",
+        "content": "## Web Unlocker to RAG chunks\n\n1. Select your **AntsData API** credential on the AntsData node.\n2. Edit the page list in **URLs**.\n3. Run the workflow. Each page is fetched as Markdown and split into overlapping chunks ready for a vector store.\n4. Connect an embeddings node and a vector store (Pinecone, Qdrant, Supabase, etc.) after **Chunk markdown**.\n\nCost: 1 credit ($0.0003) per page at minimum. The exact amount depends on page size and anti-bot difficulty. In testing across 500 pages the lightest page cost 1 credit ($0.0003) and the heaviest cost 90 credits ($0.027). Pages that cannot be reached are not charged, but a target page that returns 404 is still charged.",
         "width": 420,
         "height": 320
       },
