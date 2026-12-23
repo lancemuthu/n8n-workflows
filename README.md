@@ -13,7 +13,7 @@ Every template uses the [`n8n-nodes-antsdata`](https://github.com/lancemuthu/n8n
 | Google SERP rank tracker | [`serp-rank-tracker.json`](workflows/serp-rank-tracker.json) | Daily 08:00 | Finds the organic position of your domain for each keyword | `serp/google/search` (see SERP pricing) |
 | GitHub trend discovery | [`github-trend-discovery.json`](workflows/github-trend-discovery.json) | Manual | Finds new repositories on a topic, enriches the top 5 and builds a Markdown digest | `github-scraper/repo-discover` + `repo-metadata` ($2 each) |
 | YouTube comments insights | [`youtube-comments-insights.json`](workflows/youtube-comments-insights.json) | Manual | Collects comments and summarizes keyword sentiment and the most liked comments | `youtube-scraper/comments` ($2) |
-| Web Unlocker to RAG chunks | [`web-unlocker-to-rag-chunks.json`](workflows/web-unlocker-to-rag-chunks.json) | Manual | Fetches pages as Markdown and splits them into chunks for a vector store | Web Unlocker (see Unlocker pricing) |
+| Web Unlocker to RAG chunks | [`web-unlocker-to-rag-chunks.json`](workflows/web-unlocker-to-rag-chunks.json) | Manual | Fetches pages as Markdown and splits them into chunks for a vector store | Web Unlocker, min. $0.0009 per page (see notes) |
 
 Running all seven templates once with their default limits cost about $0.13 in our tests.
 
@@ -70,6 +70,7 @@ npm run use:npm      # or: npm run use:custom
 - **Static data**: The price monitor and jobs tracker remember previous results with workflow static data. n8n only persists it for active workflows (production executions), not for manual test runs.
 - **Amazon delivery location**: Keep `marketplaceCountryCode` and `postalCode` set to a location inside the marketplace. Without them Amazon may show "cannot be shipped" and return no price.
 - **Costs**: AntsData charges per record returned. Keep `Record Limit` small while testing.
+- **Web Unlocker**: billed per page, with a minimum of 1 credit ($0.0009). The exact amount depends on page size and anti-bot difficulty; typical pages cost about $0.0018. Pages that cannot be reached (422 `target_unreachable`) are not charged, but a target page that returns 404 is still charged.
 
 ## Validate
 
