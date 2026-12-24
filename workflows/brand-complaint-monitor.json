@@ -1,0 +1,342 @@
+{
+  "name": "AntsData · Brand complaint monitor (Reddit + YouTube) with weekly Slack digest",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Brand complaint monitor\n\nEvery Monday, finds what customers complain about:\n\n- **Reddit**: new posts from the last week that mention your brand.\n- **YouTube**: comments on the review videos you choose.\n\nEach post or comment is tagged with complaint themes (defects, charging, safety, shipping, support, price) using keyword rules you can edit. New complaints go to Google Sheets, and a digest with counts per theme and example links goes to Slack.\n\n**Setup**\n1. Select your **AntsData API** credential on both AntsData nodes, your Google account on **Save complaints** and your Slack account on **Send digest**.\n2. Edit **Config**: brand terms, Reddit searches, YouTube review videos, themes, sheet and channel.\n3. Activate the workflow.\n\n**Output**: Google Sheets tab `complaints`. Create the tab with this header row: `id`, `source`, `themes`, `text`, `url`, `author`, `publishedAt`, `engagement`, `query`, `foundAt`.\n\nReddit search matches loosely, so posts are kept only if they mention one of `mustMention`. To use an LLM instead of keyword rules, replace **Find complaints** with an AI node. Already-seen records are remembered in workflow static data, so each run only reports new ones. n8n only saves static data for **active** (scheduled) runs, not manual test runs.\n\nCost per run with the defaults: 3 searches × 25 posts × $0.002 + 100 comments × $0.002 ≈ $0.35.",
+        "width": 560,
+        "height": 620
+      },
+      "id": "80ddeb19-b92d-46f4-bd59-b15bc1ccf477",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -500
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "triggerAtDay": [
+                1
+              ],
+              "triggerAtHour": 9
+            }
+          ]
+        }
+      },
+      "id": "6b85e6da-11da-40a6-af77-aab0638f2602",
+      "name": "Schedule",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "6f9da697-7d9b-485c-a49a-e1cb13f425ec",
+      "name": "Run now",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nreturn [\r\n\t{\r\n\t\tjson: {\r\n\t\t\tredditSearches: ['Anker charger', 'Anker power bank', 'Soundcore earbuds'],\r\n\t\t\tpostsPerSearch: 25,\r\n\t\t\t// Reddit posts must contain one of these words to count.\r\n\t\t\tmustMention: ['anker', 'soundcore'],\r\n\t\t\tyoutubeVideos: ['https://www.youtube.com/watch?v=qrI4UJEvs5g'],\r\n\t\t\tcommentsPerVideo: 100,\r\n\t\t\tthemes: {\r\n\t\t\t\t'Defect / stopped working': ['stopped working', 'broke', 'broken', 'defective', 'faulty', 'died', 'dead on arrival', 'not working', \"doesn't work\", 'does not work', 'malfunction'],\r\n\t\t\t\t'Battery & charging': [\"won't charge\", 'not charging', 'stopped charging', 'slow charging', 'charges slowly', 'battery drain', 'drains', 'swollen', 'overheat', 'gets hot', 'too hot'],\r\n\t\t\t\t'Safety': ['fire', 'burn', 'melted', 'smoke', 'explode', 'exploded', 'recall', 'sparks'],\r\n\t\t\t\t'Shipping & delivery': ['never arrived', 'late delivery', 'shipping took', 'lost package', 'damaged in shipping', 'arrived damaged'],\r\n\t\t\t\t'Support & warranty': ['customer service', 'customer support', 'warranty', 'refund', 'no response', 'replacement'],\r\n\t\t\t\t'Price & value': ['overpriced', 'not worth', 'too expensive', 'waste of money', 'rip off', 'ripoff'],\r\n\t\t\t},\r\n\t\t\tgoogleSheetId: 'YOUR_GOOGLE_SHEET_ID',\r\n\t\t\tsheetName: 'complaints',\r\n\t\t\tslackChannel: '#voice-of-customer',\r\n\t\t},\r\n\t},\r\n];"
+      },
+      "id": "4015b181-43f9-46e8-b966-e827af25f5fd",
+      "name": "Config",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst cfg = $('Config').first().json;\r\nreturn cfg.redditSearches.map((query) => ({ json: { query, limit: cfg.postsPerSearch } }));"
+      },
+      "id": "bd4a55d7-8c82-4b65-b9a1-17aac883c93b",
+      "name": "Reddit searches",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "endpoint",
+        "operation": "runAndWait",
+        "endpoint": "reddit-scraper/search-posts",
+        "f_query": "={{ $json.query }}",
+        "f_sortBy": "new",
+        "f_timeRange": "week",
+        "f_resultLimit": "={{ $json.limit }}",
+        "options": {
+          "recordLimit": "={{ $json.limit }}"
+        }
+      },
+      "id": "6fba5381-f908-4863-985a-979127de0284",
+      "name": "AntsData · Reddit search",
+      "type": "CUSTOM.antsData",
+      "typeVersion": 1,
+      "onError": "continueRegularOutput",
+      "position": [
+        720,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst cfg = $('Config').first().json;\r\nreturn cfg.youtubeVideos.map((videoUrl) => ({ json: { videoUrl, limit: cfg.commentsPerVideo } }));"
+      },
+      "id": "30e0f286-09ed-408c-b6af-b5def4137b83",
+      "name": "YouTube videos",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "endpoint",
+        "operation": "runAndWait",
+        "endpoint": "youtube-scraper/comments",
+        "f_videoUrl": "={{ $json.videoUrl }}",
+        "f_resultLimit": "={{ $json.limit }}",
+        "options": {
+          "recordLimit": "={{ $json.limit }}"
+        }
+      },
+      "id": "422ec3e8-42e6-4b70-8898-8e381281f694",
+      "name": "AntsData · YouTube comments",
+      "type": "CUSTOM.antsData",
+      "typeVersion": 1,
+      "onError": "continueRegularOutput",
+      "position": [
+        1200,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst cfg = $('Config').first().json;\r\nconst store = $getWorkflowStaticData('global');\r\nconst seen = new Set(store.seenIds ?? []);\r\nconst mustMention = cfg.mustMention.map((w) => w.toLowerCase());\r\nconst themesOf = (text) => {\r\n\tconst t = text.toLowerCase();\r\n\treturn Object.entries(cfg.themes).filter(([, words]) => words.some((w) => t.includes(w.toLowerCase()))).map(([name]) => name);\r\n};\r\nconst now = new Date().toISOString();\r\nconst rows = [];\r\nconst keep = (row) => {\r\n\tif (!row.id || seen.has(row.id)) return;\r\n\tconst themes = themesOf(row.text);\r\n\tif (!themes.length) return;\r\n\tseen.add(row.id);\r\n\trows.push({ json: { ...row, themes: themes.join(', '), text: row.text.slice(0, 1000), foundAt: now } });\r\n};\r\n\nfor (const item of $('AntsData · Reddit search').all()) {\r\n\tconst p = item.json;\r\n\tif (!p.postId) continue;\r\n\tconst text = `${p.title ?? ''}\\n${p.description ?? ''}`;\r\n\tif (!mustMention.some((w) => text.toLowerCase().includes(w))) continue;\r\n\tkeep({ id: `reddit:${p.postId}`, source: `reddit r/${p.communityName ?? ''}`, text, url: p.postUrl, author: p.authorUsername ?? '', publishedAt: p.publishedAt ?? '', engagement: (p.upvoteCount ?? 0) + (p.commentCount ?? 0), query: p._input?.query ?? '' });\r\n}\r\nfor (const item of $input.all()) {\r\n\tconst c = item.json;\r\n\tconst text = String(c.comment_text ?? c.text ?? '');\r\n\tif (!text) continue;\r\n\tconst id = c.comment_id ?? c.commentId ?? c.id ?? `${c.username ?? ''}:${text.slice(0, 80)}`;\r\n\tkeep({ id: `youtube:${id}`, source: 'youtube', text, url: c._input?.videoUrl ?? c.url ?? '', author: c.username ?? '', publishedAt: c.date ?? c.publishedAt ?? '', engagement: c.likes ?? 0, query: c._input?.videoUrl ?? '' });\r\n}\r\n\nstore.seenIds = [...seen].slice(-20000);\r\nreturn rows;"
+      },
+      "id": "3ff818aa-044e-40f5-b91f-60d302e77c49",
+      "name": "Find complaints",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('Config').first().json.googleSheetId }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "={{ $('Config').first().json.sheetName }}",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "id"
+          ],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "b07cf59f-a765-4504-9f8d-749d32261394",
+      "name": "Save complaints",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1680,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst rows = $input.all().map((i) => i.json);\r\nif (!rows.length) return [];\r\nconst byTheme = {};\r\nfor (const r of rows) for (const t of r.themes.split(', ')) (byTheme[t] = byTheme[t] ?? []).push(r);\r\nconst sections = Object.entries(byTheme)\r\n\t.sort((a, b) => b[1].length - a[1].length)\r\n\t.map(([theme, list]) => {\r\n\t\tconst examples = list\r\n\t\t\t.sort((a, b) => b.engagement - a.engagement)\r\n\t\t\t.slice(0, 3)\r\n\t\t\t.map((r) => `   – <${r.url}|${r.source}>: ${r.text.replace(/\\s+/g, ' ').slice(0, 140)}`);\r\n\t\treturn `• *${theme}*: ${list.length}\\n${examples.join('\\n')}`;\r\n\t});\r\nreturn [{ json: { text: `:mag: ${rows.length} new complaints this week\\n${sections.join('\\n')}` } }];"
+      },
+      "id": "a390a042-c9cd-4b16-9c71-08232d86f705",
+      "name": "Build digest",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1680,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "={{ $('Config').first().json.slackChannel }}",
+          "mode": "name"
+        },
+        "text": "={{ $json.text }}",
+        "otherOptions": {}
+      },
+      "id": "2697ff39-b41a-4ebd-b9c9-e9b76d3744e7",
+      "name": "Send digest",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [
+        1920,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Schedule": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run now": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Reddit searches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reddit searches": {
+      "main": [
+        [
+          {
+            "node": "AntsData · Reddit search",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AntsData · Reddit search": {
+      "main": [
+        [
+          {
+            "node": "YouTube videos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "YouTube videos": {
+      "main": [
+        [
+          {
+            "node": "AntsData · YouTube comments",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AntsData · YouTube comments": {
+      "main": [
+        [
+          {
+            "node": "Find complaints",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find complaints": {
+      "main": [
+        [
+          {
+            "node": "Save complaints",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Build digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build digest": {
+      "main": [
+        [
+          {
+            "node": "Send digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": [
+    {
+      "name": "AntsData"
+    },
+    {
+      "name": "Social listening"
+    },
+    {
+      "name": "Reddit"
+    },
+    {
+      "name": "YouTube"
+    }
+  ]
+}

@@ -1,19 +1,19 @@
 {
-  "name": "AntsData · Google SERP rank tracker",
+  "name": "AntsData · Google rank tracker with drop alerts",
   "nodes": [
     {
       "parameters": {
-        "content": "## Google SERP rank tracker\n\n1. Select your **AntsData API** credential on the AntsData node.\n2. Edit **Keywords**: each item has a query and the domain you want to track.\n3. Run or activate the workflow. **Find rank** returns the position of your domain in the organic results (null if not on the page).\n4. Append the result to Google Sheets to build a daily ranking history.\n\nCost: about $0.001 per keyword.",
-        "width": 420,
-        "height": 320
+        "content": "## Google rank tracker with drop alerts\n\nEvery morning, checks where your domain ranks on Google page 1 for each keyword, logs it to Google Sheets and alerts Slack when a keyword drops by `dropAlertPositions` or more, falls off page 1, or enters page 1.\n\n**Setup**\n1. Select your **AntsData API** credential on the AntsData node, your Google account on **Log rankings** and your Slack account on **Send alert**.\n2. Edit **Config**: domain, keywords, location and language, sheet and channel.\n3. Activate the workflow.\n\n**Output**: Google Sheets tab `rankings`. Create the tab with this header row: `checkedAt`, `query`, `domain`, `rank`, `previousRank`, `firstCheck`, `change`, `matchedUrl`, `matchedTitle`, `topResult`, `error`.\n\nOnly page 1 (about the top 10 organic results) is checked; `rank` is empty when the domain is not on page 1. Previous ranks are kept in workflow static data (active runs only).\n\nCost: $0.001 per keyword per day, so 50 keywords ≈ $1.50 / month.",
+        "width": 520,
+        "height": 560
       },
-      "id": "439490bf-59bb-4034-aa2c-423e1974f404",
+      "id": "02430671-471e-4891-bfbe-8440bb3ae586",
       "name": "Setup notes",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        -460,
-        -200
+        -40,
+        -500
       ]
     },
     {
@@ -27,8 +27,8 @@
           ]
         }
       },
-      "id": "5637d01b-bf19-4905-8f1d-dead17245dc4",
-      "name": "Schedule Trigger",
+      "id": "17f1cf53-a0db-4889-aa3e-674e6fe2cb4f",
+      "name": "Schedule",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
       "position": [
@@ -37,15 +37,39 @@
       ]
     },
     {
+      "parameters": {},
+      "id": "c6b9a56b-86e9-4300-9b32-f86db9452d38",
+      "name": "Run now",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        200
+      ]
+    },
+    {
       "parameters": {
-        "jsCode": "// One item per keyword to track.\nreturn [\n  { json: { query: 'n8n web scraping', targetDomain: 'n8n.io' } },\n];"
+        "jsCode": "\nreturn [\r\n\t{\r\n\t\tjson: {\r\n\t\t\tdomain: 'n8n.io',\r\n\t\t\tkeywords: ['workflow automation tool', 'n8n web scraping', 'zapier alternative'],\r\n\t\t\tgeoLocation: 'United States',\r\n\t\t\tlanguage: 'en',\r\n\t\t\tdropAlertPositions: 3,\r\n\t\t\tgoogleSheetId: 'YOUR_GOOGLE_SHEET_ID',\r\n\t\t\tsheetName: 'rankings',\r\n\t\t\tslackChannel: '#seo',\r\n\t\t},\r\n\t},\r\n];"
       },
-      "id": "a8ad271d-5663-4b39-b3e9-f15fa3489553",
+      "id": "b82c847f-1d53-4740-af46-df0ccf5ae531",
+      "name": "Config",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst cfg = $('Config').first().json;\r\nreturn cfg.keywords.map((query) => ({ json: { query, geoLocation: cfg.geoLocation, language: cfg.language } }));"
+      },
+      "id": "aafc1ce4-1ac7-4ca7-b21b-17a8bcce784d",
       "name": "Keywords",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        220,
+        480,
         0
       ]
     },
@@ -54,34 +78,134 @@
         "resource": "endpoint",
         "operation": "runAndWait",
         "endpoint": "google/search",
-        "f_query": "={{ $json.query }}"
+        "f_query": "={{ $json.query }}",
+        "f_geoLocation": "={{ $json.geoLocation }}",
+        "f_interfaceLanguage": "={{ $json.language }}"
       },
-      "id": "81834c9c-2449-4b00-82e6-c5e27c4bca5e",
+      "id": "155d19ed-2be7-49f5-8dca-8d256b89520c",
       "name": "AntsData · Google search",
       "type": "CUSTOM.antsData",
       "typeVersion": 1,
+      "onError": "continueRegularOutput",
       "position": [
-        440,
+        720,
         0
       ]
     },
     {
       "parameters": {
         "mode": "runOnceForEachItem",
-        "jsCode": "// Finds the first organic result that belongs to the target domain.\nconst keyword = $('Keywords').item.json;\nconst organic = $json.organicResults?.organic ?? [];\nconst domain = String(keyword.targetDomain).toLowerCase();\nconst page = Number(keyword.page ?? 1);\n\nconst index = organic.findIndex((r) =>\n  [r.url_shown, r.url, r.link].some((u) => String(u ?? '').toLowerCase().includes(domain)),\n);\nconst hit = index >= 0 ? organic[index] : null;\nconst pos = hit ? Number(hit.pos ?? index + 1) : null;\n\nreturn {\n  json: {\n    query: keyword.query,\n    targetDomain: keyword.targetDomain,\n    rank: pos === null ? null : (page - 1) * 10 + pos,\n    matchedUrl: hit?.url ?? hit?.link ?? null,\n    matchedTitle: hit?.title ?? null,\n    resultsChecked: organic.length,\n    checkedAt: new Date().toISOString(),\n  },\n};"
+        "jsCode": "\n// Some results link through a Google redirect; the visible address is in urlShown.\r\nconst domain = $('Config').first().json.domain.toLowerCase();\r\nconst query = $('Keywords').item.json.query;\r\nconst organic = $json.organicResults?.organic ?? [];\r\nconst hit = organic.find((r) => [r.url, r.urlShown].some((u) => String(u ?? '').toLowerCase().includes(domain)));\r\nreturn {\r\n\tjson: {\r\n\t\tquery,\r\n\t\tdomain,\r\n\t\trank: hit ? Number(hit.pos) : null,\r\n\t\tmatchedUrl: hit ? (String(hit.url).startsWith('http') ? hit.url : String(hit.urlShown ?? '').split(' › ')[0]) : '',\r\n\t\tmatchedTitle: hit?.title ?? '',\r\n\t\ttopResult: organic[0]?.title ?? '',\r\n\t\terror: $json.error ?? '',\r\n\t},\r\n};"
       },
-      "id": "97e7eef8-ecc2-48fe-8628-00c3b8f8cc2b",
+      "id": "eb3de5fb-9494-4eec-9549-e7ad41df5612",
       "name": "Find rank",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        660,
+        960,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst store = $getWorkflowStaticData('global');\r\nstore.ranks = store.ranks ?? {};\r\nconst checkedAt = new Date().toISOString();\r\nreturn $input.all().map((i) => {\r\n\tconst r = i.json;\r\n\tconst firstCheck = !(r.query in store.ranks);\r\n\tconst previousRank = store.ranks[r.query] ?? null;\r\n\tif (!r.error) store.ranks[r.query] = r.rank;\r\n\treturn {\r\n\t\tjson: {\r\n\t\t\tcheckedAt,\r\n\t\t\tquery: r.query,\r\n\t\t\tdomain: r.domain,\r\n\t\t\trank: r.rank,\r\n\t\t\tpreviousRank,\r\n\t\t\tfirstCheck,\r\n\t\t\tchange: r.rank !== null && previousRank !== null ? previousRank - r.rank : null,\r\n\t\t\tmatchedUrl: r.matchedUrl,\r\n\t\t\tmatchedTitle: r.matchedTitle,\r\n\t\t\ttopResult: r.topResult,\r\n\t\t\terror: r.error,\r\n\t\t},\r\n\t};\r\n});"
+      },
+      "id": "86581c51-186f-4202-adcf-b8eee5520ac0",
+      "name": "Compare with last check",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('Config').first().json.googleSheetId }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "={{ $('Config').first().json.sheetName }}",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "d145a1b9-0350-486c-a31c-1837b0b66acd",
+      "name": "Log rankings",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst threshold = $('Config').first().json.dropAlertPositions;\r\nconst lines = [];\r\nfor (const { json: r } of $input.all()) {\r\n\tif (r.error || r.firstCheck) continue;\r\n\tif (r.previousRank !== null && r.rank === null) lines.push(`• *${r.query}*: fell off page 1 (was #${r.previousRank})`);\r\n\telse if (r.previousRank === null && r.rank !== null) lines.push(`• *${r.query}*: entered page 1 at #${r.rank}`);\r\n\telse if (r.change !== null && r.change <= -threshold) lines.push(`• *${r.query}*: dropped #${r.previousRank} → #${r.rank}`);\r\n\telse if (r.change !== null && r.change >= threshold) lines.push(`• *${r.query}*: up #${r.previousRank} → #${r.rank}`);\r\n}\r\nif (!lines.length) return [];\r\nreturn [{ json: { text: `:chart_with_downwards_trend: Ranking changes for ${$('Config').first().json.domain}\\n${lines.join('\\n')}` } }];"
+      },
+      "id": "c8b9d371-089e-4a7d-ab4f-b9f4b032c8e2",
+      "name": "Build alert",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1440,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "={{ $('Config').first().json.slackChannel }}",
+          "mode": "name"
+        },
+        "text": "={{ $json.text }}",
+        "otherOptions": {}
+      },
+      "id": "7e9f3af2-47ce-4a22-8ff0-60f35896c0d3",
+      "name": "Send alert",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [
+        1680,
         0
       ]
     }
   ],
   "connections": {
-    "Schedule Trigger": {
+    "Schedule": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run now": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
       "main": [
         [
           {
@@ -113,6 +237,44 @@
           }
         ]
       ]
+    },
+    "Find rank": {
+      "main": [
+        [
+          {
+            "node": "Compare with last check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compare with last check": {
+      "main": [
+        [
+          {
+            "node": "Log rankings",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Build alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build alert": {
+      "main": [
+        [
+          {
+            "node": "Send alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "settings": {
@@ -127,10 +289,10 @@
       "name": "AntsData"
     },
     {
-      "name": "SERP"
+      "name": "SEO"
     },
     {
-      "name": "SEO"
+      "name": "SERP"
     }
   ]
 }

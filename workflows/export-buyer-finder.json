@@ -1,0 +1,330 @@
+{
+  "name": "AntsData · Find importers & distributors abroad (B2B lead list)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Find importers & distributors abroad\n\nBuilds a B2B buyer list for one product category in the countries you sell to, from public web data:\n\n1. Google searches like *\"kitchenware importer Germany\"* and Google Maps searches in the cities you choose.\n2. Directories and marketplaces (LinkedIn, Alibaba, Amazon, …) are removed and companies are de-duplicated by website.\n3. Each new company website is fetched with the Web Unlocker to pull emails, phone numbers and the contact page, plus a count of import/distribution keywords on the page.\n\n**Setup**\n1. Select your **AntsData API** credential on the three AntsData nodes and your Google account on **Save to Google Sheets**.\n2. Edit **Config**: product, search terms, markets and cities, Google Sheet ID.\n3. Run it. Each run enriches up to `maxCompaniesToEnrich` new companies; run it again to continue with the rest.\n\n**Output**: Google Sheets tab `buyers`. Create the tab with this header row: `domain`, `company`, `website`, `country`, `sources`, `emails`, `phones`, `contactPage`, `address`, `rating`, `buyerSignals`, `snippet`, `query`, `foundAt`.\n\nThis finds companies from public pages; it does not use customs or shipment records. Already-seen records are remembered in workflow static data, so each run only reports new ones. n8n only saves static data for **active** (scheduled) runs, not manual test runs.\n\nCost per run with the defaults: 6 Google searches ($0.006) + 3 cities × 20 Maps places ($0.06) + 15 website fetches (typically 6 credits = $0.0018 each, $0.027 max) ≈ $0.10.",
+        "width": 560,
+        "height": 640
+      },
+      "id": "9c3b4e4e-4a5a-4697-a83b-7a078661010c",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -500
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "f2559145-3f18-45bf-8947-e0f4b12b53e0",
+      "name": "Run now",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nreturn [\r\n\t{\r\n\t\tjson: {\r\n\t\t\tproduct: 'kitchenware',\r\n\t\t\t// Each term becomes a Google search: \"<product> <term> <country>\".\r\n\t\t\tsearchTerms: ['importer', 'distributor', 'wholesaler'],\r\n\t\t\t// Google Maps searches run as \"<product> wholesaler in <city>, <country>\".\r\n\t\t\tmarkets: [\r\n\t\t\t\t{ country: 'Germany', geoLocation: 'Germany', language: 'en', cities: ['Hamburg', 'Berlin'] },\r\n\t\t\t\t{ country: 'United Kingdom', geoLocation: 'United Kingdom', language: 'en', cities: ['London'] },\r\n\t\t\t],\r\n\t\t\tplacesPerCity: 20,\r\n\t\t\t// Domains that are directories, marketplaces or social networks, not buyers.\r\n\t\t\texcludeDomains: ['linkedin.', 'facebook.', 'instagram.', 'youtube.', 'twitter.', 'x.com', 'amazon.', 'ebay.', 'alibaba.', 'aliexpress.', 'made-in-china.', 'indiamart.', 'globalsources.', 'europages.', 'kompass.', 'tradewheel.', 'tradekey.', 'merkandi.', 'go4worldbusiness.', 'exporthub.', 'volza.', 'importgenius.', 'panjiva.', 'yelp.', 'yellowpages', 'wikipedia.', 'google.', 'reddit.', 'pinterest.', 'tiktok.'],\r\n\t\t\tmaxCompaniesToEnrich: 15,\r\n\t\t\tgoogleSheetId: 'YOUR_GOOGLE_SHEET_ID',\r\n\t\t\tsheetName: 'buyers',\r\n\t\t},\r\n\t},\r\n];"
+      },
+      "id": "d5b0fed2-3b7f-4f30-b015-986d4f902ca0",
+      "name": "Config",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst cfg = $('Config').first().json;\r\nconst out = [];\r\nfor (const m of cfg.markets) {\r\n\tfor (const term of cfg.searchTerms) {\r\n\t\tout.push({ json: { query: `${cfg.product} ${term} ${m.country}`, geoLocation: m.geoLocation, language: m.language, country: m.country } });\r\n\t}\r\n}\r\nreturn out;"
+      },
+      "id": "17988b0a-b892-4f4d-978f-d9b4d9026e8e",
+      "name": "Search queries",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "endpoint",
+        "operation": "runAndWait",
+        "endpoint": "google/search",
+        "f_query": "={{ $json.query }}",
+        "f_geoLocation": "={{ $json.geoLocation }}",
+        "f_interfaceLanguage": "={{ $json.language }}"
+      },
+      "id": "eb7b8b69-c86c-48d9-980e-aa3f49f7bef4",
+      "name": "AntsData · Google search",
+      "type": "CUSTOM.antsData",
+      "typeVersion": 1,
+      "position": [
+        720,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "\n// Keeps the country and query next to each search result page.\r\nconst q = $('Search queries').item.json;\r\nreturn { json: { query: q.query, country: q.country, organic: $json.organicResults?.organic ?? [] } };"
+      },
+      "id": "3b89955b-0edd-40bb-a044-e641849ec7f8",
+      "name": "Tag search results",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst cfg = $('Config').first().json;\r\nconst out = [];\r\nfor (const m of cfg.markets) {\r\n\tfor (const city of m.cities ?? []) {\r\n\t\tout.push({ json: { query: `${cfg.product} wholesaler in ${city}, ${m.country}`, country: m.country, limit: cfg.placesPerCity } });\r\n\t}\r\n}\r\nreturn out;"
+      },
+      "id": "b2caa4db-ee4e-4a73-9b1b-965f75c36b48",
+      "name": "Maps queries",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "endpoint",
+        "operation": "runAndWait",
+        "endpoint": "google-scraper/maps",
+        "f_query": "={{ $json.query }}",
+        "f_resultLimit": "={{ $json.limit }}",
+        "options": {
+          "recordLimit": "={{ $json.limit }}"
+        }
+      },
+      "id": "4d115257-7ed6-4877-a97d-5b9b3d106f0c",
+      "name": "AntsData · Google Maps",
+      "type": "CUSTOM.antsData",
+      "typeVersion": 1,
+      "position": [
+        1440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\n// Merges search and maps results into one list of companies keyed by website domain,\r\n// drops directories and companies seen in earlier runs, and keeps the first N for enrichment.\r\nconst cfg = $('Config').first().json;\r\nconst excluded = cfg.excludeDomains.map((d) => d.toLowerCase());\r\nconst store = $getWorkflowStaticData('global');\r\nconst seen = new Set(store.seenDomains ?? []);\r\n\n// The Code node sandbox has no URL class, so the host is parsed with a regex.\r\nconst domainOf = (url) => {\r\n\tconst host = String(url ?? '').match(/^https?:\\/\\/([^\\/?#:\\s]+)/i)?.[1];\r\n\treturn host ? host.replace(/^www\\./i, '').toLowerCase() : null;\r\n};\r\nconst countryOfMapsQuery = (query) => cfg.markets.find((m) => String(query ?? '').endsWith(`, ${m.country}`))?.country ?? null;\r\n\nconst companies = new Map();\r\nconst add = (c) => {\r\n\tif (!c.domain || excluded.some((x) => c.domain.includes(x))) return;\r\n\tconst prev = companies.get(c.domain);\r\n\tif (!prev) return companies.set(c.domain, c);\r\n\tfor (const [k, v] of Object.entries(c)) if (!prev[k] && v) prev[k] = v;\r\n\tprev.sources = [...new Set([...prev.sources, ...c.sources])];\r\n};\r\n\n// Maps places first: they come with a phone and address, so they are enriched before search results.\r\nfor (const item of $input.all()) {\r\n\tfor (const p of item.json.places ?? []) {\r\n\t\tadd({ domain: domainOf(p.websiteUrl), company: p.title, website: p.websiteUrl, country: countryOfMapsQuery(item.json._input?.query), sources: ['google_maps'], query: item.json._input?.query, snippet: (p.categories ?? []).join(', '), phones: p.phone ?? '', address: p.address ?? '', rating: p.rating ?? null });\r\n\t}\r\n}\r\nfor (const page of $('Tag search results').all()) {\r\n\tfor (const r of page.json.organic) {\r\n\t\t// Some results link through a Google redirect; the real address is in urlShown.\r\n\t\tconst direct = String(r.url ?? '').startsWith('http') ? r.url : null;\r\n\t\tconst domain = domainOf(direct) ?? domainOf(String(r.urlShown ?? '').split(' › ')[0].trim());\r\n\t\tadd({ domain, company: r.faviconText || r.title, website: direct ?? (domain ? `https://${domain}` : null), country: page.json.country, sources: ['google_search'], query: page.json.query, snippet: r.desc ?? '', phones: '', address: '', rating: null });\r\n\t}\r\n}\r\n\nconst fresh = [...companies.values()].filter((c) => !seen.has(c.domain)).slice(0, cfg.maxCompaniesToEnrich);\r\nfor (const c of fresh) seen.add(c.domain);\r\nstore.seenDomains = [...seen].slice(-20000);\r\nreturn fresh.map((c) => ({ json: { ...c, sources: c.sources.join(', ') } }));"
+      },
+      "id": "6bf707a2-c963-405e-9fde-1ac00d16d348",
+      "name": "Pick new companies",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1680,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "unlocker",
+        "operation": "fetch",
+        "url": "={{ $json.website }}"
+      },
+      "id": "c36de50a-5674-4560-b2ec-7a7289377d67",
+      "name": "AntsData · Fetch website",
+      "type": "CUSTOM.antsData",
+      "typeVersion": 1,
+      "onError": "continueRegularOutput",
+      "position": [
+        1920,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "\nconst c = $('Pick new companies').item.json;\r\nconst md = String($json.content ?? '');\r\n\nconst emails = [...new Set((md.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/gi) ?? []).map((e) => e.toLowerCase()))]\r\n\t.filter((e) => !/\\.(png|jpe?g|gif|svg|webp)$/.test(e) && !/example\\.|sentry|wixpress|domain\\.com/.test(e))\r\n\t.slice(0, 5);\r\nconst telLinks = [...md.matchAll(/tel:(\\+?[\\d\\s().\\/-]{6,}\\d)/gi)].map((m) => m[1].trim());\r\nconst phones = [];\r\nfor (const ph of [c.phones, ...telLinks].filter(Boolean)) {\r\n\tconst digits = ph.replace(/\\D/g, '').replace(/^00/, '');\r\n\tif (!phones.some((x) => x.replace(/\\D/g, '').endsWith(digits.slice(-9)))) phones.push(ph);\r\n}\r\nconst contactWord = /(^|[\\s\\/_.-])(contact(-?us)?|kontakt|impressum|imprint|contatti|contacto)([\\s\\/_.?#-]|$)/i;\r\nconst contactPage = [...md.matchAll(/\\[([^\\]]*)\\]\\((https?:\\/\\/[^)\\s]+)\\)/g)].find((m) => contactWord.test(m[1]) || contactWord.test(m[2].replace(/^https?:\\/\\/[^\\/]+/, '')))?.[2] ?? '';\r\nconst buyerSignals = (md.match(/\\b(import(er|s|ing)?|distribut(or|ors|ion)|wholesal(e|er|ers)|b2b|trade partner|dealer|gro(ss|ß)handel|händler|vertrieb|grossiste|mayorista)\\b/gi) ?? []).length;\r\n\nreturn {\r\n\tjson: {\r\n\t\tdomain: c.domain,\r\n\t\tcompany: c.company,\r\n\t\twebsite: c.website,\r\n\t\tcountry: c.country,\r\n\t\tsources: c.sources,\r\n\t\temails: emails.join(', '),\r\n\t\tphones: phones.slice(0, 3).join(', '),\r\n\t\tcontactPage,\r\n\t\taddress: c.address,\r\n\t\trating: c.rating,\r\n\t\tbuyerSignals,\r\n\t\tsnippet: c.snippet,\r\n\t\tquery: c.query,\r\n\t\tfoundAt: new Date().toISOString(),\r\n\t\tfetchError: $json.error ?? '',\r\n\t},\r\n};"
+      },
+      "id": "494258b2-0862-40b3-90b0-c5ed6c2edc1a",
+      "name": "Extract contacts",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2160,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('Config').first().json.googleSheetId }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "={{ $('Config').first().json.sheetName }}",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "domain"
+          ],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "c992a7b7-6f91-4588-aa37-2381c6d90d0b",
+      "name": "Save to Google Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        2400,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Run now": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Search queries",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search queries": {
+      "main": [
+        [
+          {
+            "node": "AntsData · Google search",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AntsData · Google search": {
+      "main": [
+        [
+          {
+            "node": "Tag search results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tag search results": {
+      "main": [
+        [
+          {
+            "node": "Maps queries",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Maps queries": {
+      "main": [
+        [
+          {
+            "node": "AntsData · Google Maps",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AntsData · Google Maps": {
+      "main": [
+        [
+          {
+            "node": "Pick new companies",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick new companies": {
+      "main": [
+        [
+          {
+            "node": "AntsData · Fetch website",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AntsData · Fetch website": {
+      "main": [
+        [
+          {
+            "node": "Extract contacts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract contacts": {
+      "main": [
+        [
+          {
+            "node": "Save to Google Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": [
+    {
+      "name": "AntsData"
+    },
+    {
+      "name": "Lead generation"
+    },
+    {
+      "name": "B2B"
+    },
+    {
+      "name": "Export"
+    }
+  ]
+}

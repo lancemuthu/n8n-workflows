@@ -1,0 +1,286 @@
+{
+  "name": "AntsData · Competitor hiring signals (LinkedIn jobs) with weekly digest",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Competitor hiring signals\n\nEvery Monday, collects the LinkedIn job posts from the last 7 days for the companies you track, groups them by department (engineering, AI/data, sales, marketing, …) and:\n\n- saves every new posting to Google Sheets,\n- posts a digest to Slack: how many roles each company opened, in which departments, and example titles.\n\nUseful for sales (companies hiring for a function you sell into), competitive intelligence and recruiting.\n\n**Setup**\n1. Select your **AntsData API** credential on the AntsData node, your Google account on **Save jobs** and your Slack account on **Send digest**.\n2. Edit **Config**: companies (as they appear on LinkedIn), location, departments, sheet and channel.\n3. Activate the workflow.\n\n**Output**: Google Sheets tab `jobs`. Create the tab with this header row: `jobId`, `company`, `department`, `title`, `location`, `publishedAt`, `applicants`, `jobUrl`, `foundAt`.\n\nAlready-seen records are remembered in workflow static data, so each run only reports new ones. n8n only saves static data for **active** (scheduled) runs, not manual test runs.\n\nCost: $0.0012 per job post; 5 companies × 25 posts ≈ $0.15 per week.",
+        "width": 540,
+        "height": 580
+      },
+      "id": "34c9796f-597d-45d6-bca8-323ab906287a",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -500
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "triggerAtDay": [
+                1
+              ],
+              "triggerAtHour": 9
+            }
+          ]
+        }
+      },
+      "id": "30c64808-3aa6-41b5-9d15-4e44e549f862",
+      "name": "Schedule",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "53438e74-3dbb-43f8-99f5-ee89ad30e4b3",
+      "name": "Run now",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nreturn [\r\n\t{\r\n\t\tjson: {\r\n\t\t\tcompanies: ['Stripe', 'Notion', 'Figma'],\r\n\t\t\tlocation: 'United States',\r\n\t\t\tpostedWithinDays: 7,\r\n\t\t\tjobsPerCompany: 25,\r\n\t\t\t// First matching department wins. Titles are lower-cased and padded with spaces,\r\n\t\t\t// so ' ai ' matches \"AI Engineer\" but not \"Thai\".\r\n\t\t\tdepartments: {\r\n\t\t\t\t'AI / Data': ['machine learning', ' ml ', ' ai ', 'data scien', 'data engineer', 'analytics', 'research scientist'],\r\n\t\t\t\t'Engineering': ['engineer', 'developer', ' sre ', 'devops', 'architect', 'security'],\r\n\t\t\t\t'Product & Design': ['product manager', 'product owner', 'designer', ' ux ', ' ui '],\r\n\t\t\t\t'Sales': ['sales', 'account executive', 'account manager', 'business development', ' sdr ', ' bdr '],\r\n\t\t\t\t'Marketing': ['marketing', 'growth', 'content', 'brand', ' seo ', 'communications'],\r\n\t\t\t\t'Customer Success & Support': ['customer success', 'support', 'solutions', 'implementation', 'onboarding'],\r\n\t\t\t\t'Operations & Finance': ['operations', 'finance', 'accounting', 'legal', 'recruit', 'people', ' hr '],\r\n\t\t\t},\r\n\t\t\tgoogleSheetId: 'YOUR_GOOGLE_SHEET_ID',\r\n\t\t\tsheetName: 'jobs',\r\n\t\t\tslackChannel: '#market-signals',\r\n\t\t},\r\n\t},\r\n];"
+      },
+      "id": "43a3a84f-304b-40fd-bfa2-f6d7b6f7f1cc",
+      "name": "Config",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst cfg = $('Config').first().json;\r\nreturn cfg.companies.map((company) => ({ json: { company, location: cfg.location, days: cfg.postedWithinDays, limit: cfg.jobsPerCompany } }));"
+      },
+      "id": "cb1d1cea-de9f-43f2-bf88-e48891fa9851",
+      "name": "Companies",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "endpoint",
+        "operation": "runAndWait",
+        "endpoint": "linkedin-scraper/jobs",
+        "f_companyNames": "={{ $json.company }}",
+        "f_location": "={{ $json.location }}",
+        "f_postedWithinDays": "={{ $json.days }}",
+        "f_resultLimit": "={{ $json.limit }}",
+        "options": {
+          "recordLimit": "={{ $json.limit }}"
+        }
+      },
+      "id": "80c3a912-4b3f-4f6f-989b-f7284aeb328a",
+      "name": "AntsData · LinkedIn jobs",
+      "type": "CUSTOM.antsData",
+      "typeVersion": 1,
+      "onError": "continueRegularOutput",
+      "position": [
+        720,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst cfg = $('Config').first().json;\r\nconst store = $getWorkflowStaticData('global');\r\nconst seen = new Set(store.seenJobIds ?? []);\r\nconst departmentOf = (title) => {\r\n\tconst t = ` ${String(title ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ')} `;\r\n\treturn Object.entries(cfg.departments).find(([, words]) => words.some((w) => t.includes(w)))?.[0] ?? 'Other';\r\n};\r\nconst now = new Date().toISOString();\r\nconst rows = [];\r\nfor (const item of $input.all()) {\r\n\tconst j = item.json;\r\n\tconst id = j.jobId ?? j.jobUrl;\r\n\tif (!id || seen.has(id)) continue;\r\n\tseen.add(id);\r\n\trows.push({\r\n\t\tjson: {\r\n\t\t\tjobId: String(id),\r\n\t\t\tcompany: j.company?.name ?? item.json._input?.companyNames?.[0] ?? '',\r\n\t\t\tdepartment: departmentOf(j.title),\r\n\t\t\ttitle: j.title ?? '',\r\n\t\t\tlocation: j.postalAddress?.addressLocality ?? '',\r\n\t\t\tpublishedAt: j.publishedAt ?? '',\r\n\t\t\tapplicants: j.applicantCount ?? null,\r\n\t\t\tjobUrl: j.jobUrl ?? '',\r\n\t\t\tfoundAt: now,\r\n\t\t},\r\n\t});\r\n}\r\nstore.seenJobIds = [...seen].slice(-20000);\r\nreturn rows;"
+      },
+      "id": "19c44942-f42d-4c0b-b60e-2914366c7b3b",
+      "name": "New postings",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('Config').first().json.googleSheetId }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "={{ $('Config').first().json.sheetName }}",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "jobId"
+          ],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "635290bc-592e-4ee7-9963-dfd6bde01b1b",
+      "name": "Save jobs",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1200,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst rows = $input.all().map((i) => i.json);\r\nif (!rows.length) return [];\r\nconst byCompany = {};\r\nfor (const r of rows) (byCompany[r.company] = byCompany[r.company] ?? []).push(r);\r\nconst sections = Object.entries(byCompany)\r\n\t.sort((a, b) => b[1].length - a[1].length)\r\n\t.map(([company, list]) => {\r\n\t\tconst depts = {};\r\n\t\tfor (const r of list) depts[r.department] = (depts[r.department] ?? 0) + 1;\r\n\t\tconst split = Object.entries(depts).sort((a, b) => b[1] - a[1]).map(([d, n]) => `${d} ${n}`).join(', ');\r\n\t\tconst examples = list.slice(0, 3).map((r) => `<${r.jobUrl}|${r.title}>`).join(' · ');\r\n\t\treturn `• *${company}*: ${list.length} new roles (${split})\\n   ${examples}`;\r\n\t});\r\nreturn [{ json: { text: `:briefcase: Hiring signals this week\\n${sections.join('\\n')}` } }];"
+      },
+      "id": "0651b0c4-9153-4c04-9210-4783a80b3512",
+      "name": "Build digest",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "={{ $('Config').first().json.slackChannel }}",
+          "mode": "name"
+        },
+        "text": "={{ $json.text }}",
+        "otherOptions": {}
+      },
+      "id": "56ec8040-85a8-447f-aaa1-d14c4302f671",
+      "name": "Send digest",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [
+        1440,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Schedule": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run now": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Companies",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Companies": {
+      "main": [
+        [
+          {
+            "node": "AntsData · LinkedIn jobs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AntsData · LinkedIn jobs": {
+      "main": [
+        [
+          {
+            "node": "New postings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "New postings": {
+      "main": [
+        [
+          {
+            "node": "Save jobs",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Build digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build digest": {
+      "main": [
+        [
+          {
+            "node": "Send digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": [
+    {
+      "name": "AntsData"
+    },
+    {
+      "name": "LinkedIn"
+    },
+    {
+      "name": "Jobs"
+    },
+    {
+      "name": "Competitive intelligence"
+    }
+  ]
+}

@@ -1,0 +1,280 @@
+{
+  "name": "AntsData · Amazon negative review tracker",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Amazon negative review tracker\n\nEvery morning, collects reviews for your (or your competitors') Amazon products, keeps the new ones rated ≤ `maxRating` stars, tags them with issue themes (quality, damaged on arrival, missing parts, not as described, battery, size, support) and:\n\n- saves them to Google Sheets,\n- posts a short summary with counts per product and theme to Slack.\n\n**Setup**\n1. Select your **AntsData API** credential on the AntsData node, your Google account on **Save reviews** and your Slack account on **Send summary**.\n2. Edit **Config**: products, maximum rating, themes, sheet and channel.\n3. Activate the workflow.\n\n**Output**: Google Sheets tab `negative_reviews`. Create the tab with this header row: `reviewId`, `product`, `rating`, `themes`, `title`, `text`, `publishedAt`, `verifiedPurchase`, `helpfulVotes`, `site`, `reviewUrl`, `foundAt`.\n\nReviews can come from several Amazon sites (`site`), so some may not be in English. Already-seen records are remembered in workflow static data, so each run only reports new ones. n8n only saves static data for **active** (scheduled) runs, not manual test runs.\n\nCost: $0.00055 per review collected; 50 reviews per product per day ≈ $0.83 per product per month.",
+        "width": 540,
+        "height": 580
+      },
+      "id": "b4196e47-9807-480b-a7c9-a38c51383bee",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -500
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      },
+      "id": "6cd639aa-a4dc-40fa-b346-9dd81cc32dce",
+      "name": "Schedule",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "a4273a04-c5cf-4345-ad1b-d841fced6c0f",
+      "name": "Run now",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nreturn [\r\n\t{\r\n\t\tjson: {\r\n\t\t\tproducts: [{ name: 'Logitech MX Mechanical', productUrl: 'https://www.amazon.com/dp/B09LK1P1RD' }],\r\n\t\t\treviewsPerProduct: 50,\r\n\t\t\tmaxRating: 3,\r\n\t\t\tthemes: {\r\n\t\t\t\t'Quality / stopped working': ['stopped working', 'broke', 'broken', 'defective', 'cheap', 'poor quality', 'flimsy', 'died'],\r\n\t\t\t\t'Damaged on arrival': ['arrived damaged', 'damaged', 'scratched', 'cracked', 'dented'],\r\n\t\t\t\t'Missing parts / wrong item': ['missing', 'wrong item', 'not included', 'used item', 'opened box'],\r\n\t\t\t\t'Not as described': ['not as described', 'misleading', 'different from', 'fake', 'not genuine', 'counterfeit'],\r\n\t\t\t\t'Battery & power': ['battery', 'charging', \"won't charge\", 'drains'],\r\n\t\t\t\t'Size / fit': ['too small', 'too big', 'too large', 'runs small', 'runs large', \"doesn't fit\", 'does not fit'],\r\n\t\t\t\t'Connectivity / software': ['bluetooth', 'disconnect', 'pairing', 'lag', 'software', 'firmware', 'app'],\r\n\t\t\t\t'Support & returns': ['customer service', 'support', 'return', 'refund', 'warranty'],\r\n\t\t\t},\r\n\t\t\tgoogleSheetId: 'YOUR_GOOGLE_SHEET_ID',\r\n\t\t\tsheetName: 'negative_reviews',\r\n\t\t\tslackChannel: '#product-feedback',\r\n\t\t},\r\n\t},\r\n];"
+      },
+      "id": "3406b219-e6f5-4c1d-bd0c-363159a06902",
+      "name": "Config",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst cfg = $('Config').first().json;\r\nreturn cfg.products.map((p) => ({ json: { ...p, limit: cfg.reviewsPerProduct } }));"
+      },
+      "id": "a14fdf74-315f-42b7-a4b0-8de1d832ea4a",
+      "name": "Products",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "endpoint",
+        "operation": "runAndWait",
+        "endpoint": "amazon-scraper/comments",
+        "f_productUrl": "={{ $json.productUrl }}",
+        "options": {
+          "recordLimit": "={{ $json.limit }}"
+        }
+      },
+      "id": "a02e28eb-3d7a-4f66-bb9b-165fc068db77",
+      "name": "AntsData · Amazon reviews",
+      "type": "CUSTOM.antsData",
+      "typeVersion": 1,
+      "onError": "continueRegularOutput",
+      "position": [
+        720,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst cfg = $('Config').first().json;\r\nconst store = $getWorkflowStaticData('global');\r\nconst seen = new Set(store.seenReviewIds ?? []);\r\nconst nameByUrl = new Map(cfg.products.map((p) => [p.productUrl, p.name]));\r\nconst themesOf = (text) => {\r\n\tconst t = text.toLowerCase();\r\n\treturn Object.entries(cfg.themes).filter(([, words]) => words.some((w) => t.includes(w))).map(([name]) => name);\r\n};\r\nconst now = new Date().toISOString();\r\nconst rows = [];\r\nfor (const item of $input.all()) {\r\n\tconst r = item.json;\r\n\tif (!r.reviewId || seen.has(r.reviewId)) continue;\r\n\tseen.add(r.reviewId);\r\n\tif (Number(r.rating) > cfg.maxRating) continue;\r\n\tconst text = `${r.title ?? ''}\\n${r.text ?? ''}`;\r\n\tconst site = (r.sourceSiteSuffixes ?? [])[0] ?? 'com';\r\n\trows.push({\r\n\t\tjson: {\r\n\t\t\treviewId: r.reviewId,\r\n\t\t\tproduct: nameByUrl.get(r._input?.productUrl) ?? r.asin,\r\n\t\t\trating: Number(r.rating),\r\n\t\t\tthemes: themesOf(text).join(', ') || 'Other',\r\n\t\t\ttitle: r.title ?? '',\r\n\t\t\ttext: String(r.text ?? '').slice(0, 1500),\r\n\t\t\tpublishedAt: r.publishedAt ?? '',\r\n\t\t\tverifiedPurchase: r.verifiedPurchase ?? null,\r\n\t\t\thelpfulVotes: r.helpfulVoteCount ?? 0,\r\n\t\t\tsite: `amazon.${site}`,\r\n\t\t\treviewUrl: `https://www.amazon.${site}/gp/customer-reviews/${r.reviewId}`,\r\n\t\t\tfoundAt: now,\r\n\t\t},\r\n\t});\r\n}\r\nstore.seenReviewIds = [...seen].slice(-50000);\r\nreturn rows;"
+      },
+      "id": "c894db8b-88e5-41db-a0b5-6fcf14970107",
+      "name": "New negative reviews",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('Config').first().json.googleSheetId }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "={{ $('Config').first().json.sheetName }}",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "reviewId"
+          ],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "51fb6696-f24c-4e3e-a9c8-8d743559e0f5",
+      "name": "Save reviews",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1200,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst rows = $input.all().map((i) => i.json);\r\nif (!rows.length) return [];\r\nconst byProduct = {};\r\nfor (const r of rows) (byProduct[r.product] = byProduct[r.product] ?? []).push(r);\r\nconst sections = Object.entries(byProduct).map(([product, list]) => {\r\n\tconst themes = {};\r\n\tfor (const r of list) for (const t of r.themes.split(', ')) themes[t] = (themes[t] ?? 0) + 1;\r\n\tconst top = Object.entries(themes).sort((a, b) => b[1] - a[1]).map(([t, n]) => `${t} (${n})`).join(', ');\r\n\tconst worst = list.sort((a, b) => a.rating - b.rating || b.helpfulVotes - a.helpfulVotes)[0];\r\n\treturn `• *${product}*: ${list.length} new — ${top}\\n   – ${worst.rating}★ <${worst.reviewUrl}|${worst.title || 'review'}>`;\r\n});\r\nreturn [{ json: { text: `:warning: New negative Amazon reviews\\n${sections.join('\\n')}` } }];"
+      },
+      "id": "638a0177-9295-4de7-b6e4-cb8f75e112bd",
+      "name": "Build summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "={{ $('Config').first().json.slackChannel }}",
+          "mode": "name"
+        },
+        "text": "={{ $json.text }}",
+        "otherOptions": {}
+      },
+      "id": "7ad432a8-72d2-4aba-921f-a0f47f0ef1f5",
+      "name": "Send summary",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [
+        1440,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Schedule": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run now": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Products",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Products": {
+      "main": [
+        [
+          {
+            "node": "AntsData · Amazon reviews",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AntsData · Amazon reviews": {
+      "main": [
+        [
+          {
+            "node": "New negative reviews",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "New negative reviews": {
+      "main": [
+        [
+          {
+            "node": "Save reviews",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Build summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build summary": {
+      "main": [
+        [
+          {
+            "node": "Send summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": [
+    {
+      "name": "AntsData"
+    },
+    {
+      "name": "Amazon"
+    },
+    {
+      "name": "Reviews"
+    },
+    {
+      "name": "E-commerce"
+    }
+  ]
+}

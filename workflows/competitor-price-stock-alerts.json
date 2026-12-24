@@ -1,0 +1,361 @@
+{
+  "name": "AntsData · Competitor price & stock alerts (Amazon + Google Shopping)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Competitor price & stock alerts\n\nEvery 6 hours, for each product you watch:\n\n- **Amazon**: price, stock status, Buy Box seller and coupon.\n- **Google Shopping**: the lowest offer across all stores for the same product.\n\nYou get a Slack message only when something changed: price moved by more than `priceChangeAlertPct`, the item went out of / back in stock, the Buy Box changed hands, a new coupon appeared, or another store undercuts `myPrice`. Every check is logged to Google Sheets.\n\n**Setup**\n1. Select your **AntsData API** credential on both AntsData nodes, your Google account on **Log to Google Sheets** and your Slack account on **Send Slack alert**.\n2. Edit **Config**: products (Amazon URL, Google Shopping query, words the offer title must / must not contain, your price), resale sellers to ignore, delivery location, sheet and channel.\n3. Activate the workflow.\n\n**Output**: Google Sheets tab `price_log`. Create the tab with this header row: `checkedAt`, `sku`, `name`, `amazonPrice`, `currency`, `availability`, `buyBoxSeller`, `coupon`, `discount`, `lowestShoppingPrice`, `lowestShoppingSeller`, `offersCompared`, `myPrice`, `changes`, `error`.\n\nKeep `marketplaceCountryCode` / `postalCode` inside the marketplace, otherwise Amazon may hide the price. Changes are detected against the previous run, stored in workflow static data (active runs only).\n\nCost: about $0.0016 per product per check (Amazon $0.0006 + Google Shopping $0.001), so 10 products every 6 hours ≈ $1.90 / month.",
+        "width": 560,
+        "height": 640
+      },
+      "id": "35431c0b-97d3-4ff8-be62-2649570114a6",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -500
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 6
+            }
+          ]
+        }
+      },
+      "id": "45586d8a-a8ce-4ed3-a662-164f29eb81c0",
+      "name": "Schedule",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "dbdc5917-dab0-42bc-a60a-4847808fc131",
+      "name": "Run now",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nreturn [\r\n\t{\r\n\t\tjson: {\r\n\t\t\tmarketplaceCountryCode: 'US',\r\n\t\t\tpostalCode: '10001',\r\n\t\t\tgeoLocation: 'United States',\r\n\t\t\tproducts: [\r\n\t\t\t\t{\r\n\t\t\t\t\tsku: 'MX-MECH',\r\n\t\t\t\t\tname: 'Logitech MX Mechanical',\r\n\t\t\t\t\tamazonUrl: 'https://www.amazon.com/dp/B09LK1P1RD',\r\n\t\t\t\t\tshoppingQuery: 'Logitech MX Mechanical keyboard',\r\n\t\t\t\t\t// Google Shopping offers count only if the title contains all of mustInclude and none of mustExclude.\r\n\t\t\t\t\tmustInclude: ['mx mechanical'],\r\n\t\t\t\t\tmustExclude: ['mini', 'keycap', 'case', 'cover'],\r\n\t\t\t\t\t// Optional: alert when another store sells below this price.\r\n\t\t\t\t\tmyPrice: 159.99,\r\n\t\t\t\t},\r\n\t\t\t],\r\n\t\t\tpriceChangeAlertPct: 3,\r\n\t\t\t// Resale marketplaces are ignored when looking for the lowest new offer.\r\n\t\t\tignoreSellers: ['ebay', 'mercari', 'poshmark', 'offerup', 'facebook', 'back market', 'swappa'],\r\n\t\t\tgoogleSheetId: 'YOUR_GOOGLE_SHEET_ID',\r\n\t\t\tsheetName: 'price_log',\r\n\t\t\tslackChannel: '#pricing-alerts',\r\n\t\t},\r\n\t},\r\n];"
+      },
+      "id": "988651fb-4883-46bb-8f95-1d3a10cca5e2",
+      "name": "Config",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst cfg = $('Config').first().json;\r\nreturn cfg.products.map((p) => ({ json: { ...p, marketplaceCountryCode: cfg.marketplaceCountryCode, postalCode: cfg.postalCode } }));"
+      },
+      "id": "00561a61-777e-4a32-a7e8-46a665cb7346",
+      "name": "Products",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "endpoint",
+        "operation": "runAndWait",
+        "endpoint": "amazon-scraper/product",
+        "f_productUrl": "={{ $json.amazonUrl }}",
+        "f_marketplaceCountryCode": "={{ $json.marketplaceCountryCode }}",
+        "f_postalCode": "={{ $json.postalCode }}",
+        "options": {
+          "recordLimit": 1
+        }
+      },
+      "id": "3c84ef27-d21f-4f14-84c6-a05828943cc2",
+      "name": "AntsData · Amazon product",
+      "type": "CUSTOM.antsData",
+      "typeVersion": 1,
+      "onError": "continueRegularOutput",
+      "position": [
+        720,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst cfg = $('Config').first().json;\r\nreturn cfg.products.map((p) => ({ json: { sku: p.sku, query: p.shoppingQuery, geoLocation: cfg.geoLocation } }));"
+      },
+      "id": "d7dfd1cb-c41b-40cf-9bea-bf0da2a25ec1",
+      "name": "Shopping queries",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "endpoint",
+        "operation": "runAndWait",
+        "endpoint": "google/shopping",
+        "f_query": "={{ $json.query }}",
+        "f_geoLocation": "={{ $json.geoLocation }}",
+        "f_interfaceLanguage": "en",
+        "options": {
+          "flatten": false
+        }
+      },
+      "id": "acc2006b-b978-4d67-80dd-07d653a64bc9",
+      "name": "AntsData · Google Shopping",
+      "type": "CUSTOM.antsData",
+      "typeVersion": 1,
+      "onError": "continueRegularOutput",
+      "position": [
+        1200,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "\nreturn { json: { sku: $('Shopping queries').item.json.sku, offers: $json.items ?? [], error: $json.error ?? '' } };"
+      },
+      "id": "53badee3-1e23-414a-83c9-6bc8a1dc6717",
+      "name": "Tag shopping offers",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst cfg = $('Config').first().json;\r\nconst store = $getWorkflowStaticData('global');\r\nstore.last = store.last ?? {};\r\nconst num = (v) => {\r\n\tconst n = parseFloat(String(v ?? '').replace(/[^0-9.]/g, ''));\r\n\treturn Number.isFinite(n) ? n : null;\r\n};\r\n\nconst amazonByUrl = new Map($('AntsData · Amazon product').all().map((i) => [i.json._input?.productUrl, i.json]));\r\nconst shoppingBySku = new Map($input.all().map((i) => [i.json.sku, i.json]));\r\nconst checkedAt = new Date().toISOString();\r\n\nreturn cfg.products.map((p) => {\r\n\tconst a = amazonByUrl.get(p.amazonUrl) ?? {};\r\n\tconst amazonPrice = num(a.buybox?.buyboxPriceAmount ?? a.priceAmount);\r\n\tconst availability = a.availability ?? a.buybox?.buboxAvailability ?? null;\r\n\tconst inStock = availability ? /in stock/i.test(availability) : null;\r\n\tconst buyBoxSeller = a.buybox?.buyboxSeller ?? null;\r\n\tconst coupon = a.coupon || null;\r\n\n\tconst must = (p.mustInclude ?? []).map((w) => w.toLowerCase());\r\n\tconst mustNot = (p.mustExclude ?? []).map((w) => w.toLowerCase());\r\n\tconst ignored = (cfg.ignoreSellers ?? []).map((s) => s.toLowerCase());\r\n\tconst shopping = shoppingBySku.get(p.sku) ?? { offers: [] };\r\n\tconst offers = shopping.offers.filter((o) => {\r\n\t\tconst title = String(o.title ?? '').toLowerCase();\r\n\t\tconst seller = String(o.source ?? '').toLowerCase();\r\n\t\treturn (\r\n\t\t\ttypeof o.priceAmount === 'number' &&\r\n\t\t\tmust.every((w) => title.includes(w)) &&\r\n\t\t\t!mustNot.some((w) => title.includes(w)) &&\r\n\t\t\t!ignored.some((s) => seller.includes(s)) &&\r\n\t\t\t!/used|refurb|pre-owned|renewed/i.test(`${o.condition ?? ''} ${title}`)\r\n\t\t);\r\n\t});\r\n\tconst lowest = offers.reduce((m, o) => (!m || o.priceAmount < m.priceAmount ? o : m), null);\r\n\n\tconst prev = store.last[p.sku] ?? {};\r\n\tconst changes = [];\r\n\tif (prev.amazonPrice != null && amazonPrice != null && prev.amazonPrice !== amazonPrice) {\r\n\t\tconst pct = ((amazonPrice - prev.amazonPrice) / prev.amazonPrice) * 100;\r\n\t\tif (Math.abs(pct) >= cfg.priceChangeAlertPct) changes.push(`Amazon price ${pct < 0 ? 'dropped' : 'rose'} ${Math.abs(pct).toFixed(1)}%: ${prev.amazonPrice} → ${amazonPrice}`);\r\n\t}\r\n\tif (prev.inStock === true && inStock === false) changes.push('Amazon: OUT OF STOCK');\r\n\tif (prev.inStock === false && inStock === true) changes.push('Amazon: back in stock');\r\n\tif (prev.buyBoxSeller && buyBoxSeller && prev.buyBoxSeller !== buyBoxSeller) changes.push(`Buy Box seller changed: ${prev.buyBoxSeller} → ${buyBoxSeller}`);\r\n\tif (coupon && coupon !== prev.coupon) changes.push(`New Amazon coupon: ${coupon}`);\r\n\tif (p.myPrice && lowest && lowest.priceAmount < p.myPrice && lowest.priceAmount !== prev.lowestPrice) {\r\n\t\tchanges.push(`Undercut: ${lowest.source} at ${lowest.priceAmount} (your price ${p.myPrice})`);\r\n\t}\r\n\n\tstore.last[p.sku] = { amazonPrice, inStock, buyBoxSeller, coupon, lowestPrice: lowest?.priceAmount ?? null };\r\n\n\treturn {\r\n\t\tjson: {\r\n\t\t\tcheckedAt,\r\n\t\t\tsku: p.sku,\r\n\t\t\tname: p.name,\r\n\t\t\tamazonPrice,\r\n\t\t\tcurrency: a.currency ?? null,\r\n\t\t\tavailability,\r\n\t\t\tbuyBoxSeller,\r\n\t\t\tcoupon,\r\n\t\t\tdiscount: a.discount || null,\r\n\t\t\tlowestShoppingPrice: lowest?.priceAmount ?? null,\r\n\t\t\tlowestShoppingSeller: lowest?.source ?? null,\r\n\t\t\toffersCompared: offers.length,\r\n\t\t\tmyPrice: p.myPrice ?? null,\r\n\t\t\tchanges: changes.join(' | '),\r\n\t\t\terror: [a._error?.message ?? a.error, shopping.error].filter(Boolean).join(' | '),\r\n\t\t},\r\n\t};\r\n});"
+      },
+      "id": "6be21cb1-f887-40d3-9364-36c5d80c5122",
+      "name": "Compare with last check",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1680,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('Config').first().json.googleSheetId }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "={{ $('Config').first().json.sheetName }}",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "fd938c2e-0ace-406b-987e-9cff75fcea11",
+      "name": "Log to Google Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1920,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst changed = $input.all().filter((i) => i.json.changes);\r\nif (!changed.length) return [];\r\nconst lines = changed.map((i) => `• *${i.json.name}* (${i.json.sku}): ${i.json.changes}`);\r\nreturn [{ json: { text: `:rotating_light: Price & stock changes\\n${lines.join('\\n')}` } }];"
+      },
+      "id": "3953946e-7847-46d7-a6aa-395acf3de018",
+      "name": "Build alert",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1920,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "={{ $('Config').first().json.slackChannel }}",
+          "mode": "name"
+        },
+        "text": "={{ $json.text }}",
+        "otherOptions": {}
+      },
+      "id": "486e9296-5c5f-4eb5-b65b-36b878cb4122",
+      "name": "Send Slack alert",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [
+        2160,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Schedule": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run now": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Products",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Products": {
+      "main": [
+        [
+          {
+            "node": "AntsData · Amazon product",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AntsData · Amazon product": {
+      "main": [
+        [
+          {
+            "node": "Shopping queries",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Shopping queries": {
+      "main": [
+        [
+          {
+            "node": "AntsData · Google Shopping",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AntsData · Google Shopping": {
+      "main": [
+        [
+          {
+            "node": "Tag shopping offers",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tag shopping offers": {
+      "main": [
+        [
+          {
+            "node": "Compare with last check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compare with last check": {
+      "main": [
+        [
+          {
+            "node": "Log to Google Sheets",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Build alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build alert": {
+      "main": [
+        [
+          {
+            "node": "Send Slack alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": [
+    {
+      "name": "AntsData"
+    },
+    {
+      "name": "E-commerce"
+    },
+    {
+      "name": "Amazon"
+    },
+    {
+      "name": "Price monitoring"
+    }
+  ]
+}

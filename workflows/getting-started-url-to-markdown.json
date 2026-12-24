@@ -1,0 +1,128 @@
+{
+  "name": "AntsData · Getting started: any URL to Markdown",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Getting started: any URL to Markdown\n\nFetch any web page as clean Markdown with the Web Unlocker (handles blocking and JavaScript), then split it into chunks for an AI knowledge base.\n\n1. Select your **AntsData API** credential on the AntsData node.\n2. Put your pages in **URLs** (one item per page).\n3. Run it. Connect an embeddings node and a vector store (Pinecone, Qdrant, Supabase, …) after **Chunk markdown**, or drop that node and use `content` directly.\n\nCost: 1 credit ($0.0003) per page at minimum; heavier or better-protected pages cost more (up to $0.027 per page in our tests). Unreachable pages are not charged; a page that returns 404 is.",
+        "width": 500,
+        "height": 420
+      },
+      "id": "27803c41-718c-4ef7-b0d6-f272b2cad129",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -500
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "be7f8d02-6dc2-40ce-804a-700d24223ba0",
+      "name": "Run now",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\n// One item per page to fetch.\r\nreturn [{ json: { url: 'https://example.com' } }];"
+      },
+      "id": "6f0effce-3f62-40a8-b90d-e2ac2defefa1",
+      "name": "URLs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "unlocker",
+        "operation": "fetch",
+        "url": "={{ $json.url }}"
+      },
+      "id": "fe155f90-0648-4125-9ffd-dc5c1287db6a",
+      "name": "AntsData · Web Unlocker",
+      "type": "CUSTOM.antsData",
+      "typeVersion": 1,
+      "position": [
+        480,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\n// Splits each page into overlapping chunks for embedding.\r\nconst CHUNK_SIZE = 1500;\r\nconst OVERLAP = 200;\r\n\nconst chunks = [];\r\nfor (const item of $input.all()) {\r\n\tconst text = String(item.json.content ?? '');\r\n\tconst url = item.json.url;\r\n\tfor (let start = 0, index = 0; start < text.length; start += CHUNK_SIZE - OVERLAP, index++) {\r\n\t\tchunks.push({ json: { url, chunkIndex: index, text: text.slice(start, start + CHUNK_SIZE), sourceStatusCode: item.json.statusCode ?? null } });\r\n\t}\r\n}\r\nreturn chunks;"
+      },
+      "id": "185f7d43-e5ec-409e-9fa5-f213e9f7f081",
+      "name": "Chunk markdown",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Run now": {
+      "main": [
+        [
+          {
+            "node": "URLs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "URLs": {
+      "main": [
+        [
+          {
+            "node": "AntsData · Web Unlocker",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AntsData · Web Unlocker": {
+      "main": [
+        [
+          {
+            "node": "Chunk markdown",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": [
+    {
+      "name": "AntsData"
+    },
+    {
+      "name": "Getting started"
+    },
+    {
+      "name": "Web Unlocker"
+    },
+    {
+      "name": "RAG"
+    }
+  ]
+}

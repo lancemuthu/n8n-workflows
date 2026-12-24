@@ -1,0 +1,257 @@
+{
+  "name": "AntsData · TikTok trend vs Amazon competition (product research)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## TikTok trend vs Amazon competition\n\nChecks product ideas before you source them. For each keyword:\n\n- **TikTok demand**: top videos for the keyword, median plays, engagement rate, share of videos posted in the last 90 days.\n- **Amazon competition** (amazon.com page 1): median price, average rating, median review count, share of sponsored listings.\n\nA simple verdict ranks the ideas: *Hot on TikTok, open on Amazon* is what you are looking for. Thresholds are in **Config**.\n\n**Setup**\n1. Select your **AntsData API** credential on both AntsData nodes and your Google account on **Save to Google Sheets**.\n2. Edit **Config**: keywords and thresholds, sheet.\n3. Run it whenever you have new ideas.\n\n**Output**: Google Sheets tab `product_ideas`. Create the tab with this header row: `keyword`, `verdict`, `tiktokVideos`, `tiktokMedianPlays`, `tiktokEngagementRate`, `tiktokRecentShare`, `topVideo`, `amazonResults`, `amazonMedianPrice`, `amazonAvgRating`, `amazonMedianReviews`, `amazonSponsoredShare`, `checkedAt`.\n\nCost per keyword with the defaults: 20 TikTok videos × $0.0012 + 20 Amazon results × $0.00055 ≈ $0.035.",
+        "width": 560,
+        "height": 600
+      },
+      "id": "ba0e2e03-55a6-468d-8066-603e943c8a44",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -500
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "bc222a07-04ac-40ec-817b-edabdb43cf78",
+      "name": "Run now",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nreturn [\r\n\t{\r\n\t\tjson: {\r\n\t\t\tkeywords: ['portable blender', 'led face mask', 'posture corrector'],\r\n\t\t\tvideosPerKeyword: 20,\r\n\t\t\tamazonResultsPerKeyword: 20,\r\n\t\t\t// Verdict thresholds.\r\n\t\t\thotMedianPlays: 100000,\r\n\t\t\topenMedianReviews: 1000,\r\n\t\t\tgoogleSheetId: 'YOUR_GOOGLE_SHEET_ID',\r\n\t\t\tsheetName: 'product_ideas',\r\n\t\t},\r\n\t},\r\n];"
+      },
+      "id": "63926ee6-00d0-46a8-ac3e-ac90eaf99954",
+      "name": "Config",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst cfg = $('Config').first().json;\r\nreturn cfg.keywords.map((query) => ({ json: { query, limit: cfg.videosPerKeyword } }));"
+      },
+      "id": "536088ad-031f-410b-935b-0f7c776fe469",
+      "name": "TikTok searches",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "endpoint",
+        "operation": "runAndWait",
+        "endpoint": "tiktok-scraper/search",
+        "f_query": "={{ $json.query }}",
+        "options": {
+          "recordLimit": "={{ $json.limit }}"
+        }
+      },
+      "id": "8b346d80-a056-4dec-a892-335313f97549",
+      "name": "AntsData · TikTok search",
+      "type": "CUSTOM.antsData",
+      "typeVersion": 1,
+      "onError": "continueRegularOutput",
+      "position": [
+        720,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst cfg = $('Config').first().json;\r\nreturn cfg.keywords.map((query) => ({ json: { query, limit: cfg.amazonResultsPerKeyword } }));"
+      },
+      "id": "7e1b100c-896b-48e0-89c8-4dee7b3fa9a7",
+      "name": "Amazon searches",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "endpoint",
+        "operation": "runAndWait",
+        "endpoint": "amazon-scraper/search",
+        "f_query": "={{ $json.query }}",
+        "f_marketplaceSite": "com",
+        "f_endPage": 1,
+        "options": {
+          "recordLimit": "={{ $json.limit }}"
+        }
+      },
+      "id": "8692f873-23ca-487a-8c71-5557e550acbf",
+      "name": "AntsData · Amazon search",
+      "type": "CUSTOM.antsData",
+      "typeVersion": 1,
+      "onError": "continueRegularOutput",
+      "position": [
+        1200,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst cfg = $('Config').first().json;\r\nconst median = (xs) => {\r\n\tconst s = xs.filter((x) => Number.isFinite(x)).sort((a, b) => a - b);\r\n\treturn s.length ? (s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2) : null;\r\n};\r\nconst num = (v) => {\r\n\tconst n = parseFloat(String(v ?? '').replace(/[^0-9.]/g, ''));\r\n\treturn Number.isFinite(n) ? n : NaN;\r\n};\r\nconst group = (items) => {\r\n\tconst m = {};\r\n\tfor (const i of items) {\r\n\t\tconst q = i.json._input?.query;\r\n\t\tif (q && !i.json.error) (m[q] = m[q] ?? []).push(i.json);\r\n\t}\r\n\treturn m;\r\n};\r\nconst tiktok = group($('AntsData · TikTok search').all());\r\nconst amazon = group($input.all());\r\nconst ninetyDaysAgo = Date.now() - 90 * 864e5;\r\n\nreturn cfg.keywords.map((keyword) => {\r\n\tconst videos = (tiktok[keyword] ?? []).filter((v) => v.metrics);\r\n\tconst plays = videos.map((v) => v.metrics.playCount ?? 0);\r\n\tconst totalPlays = plays.reduce((s, x) => s + x, 0);\r\n\tconst engagements = videos.reduce((s, v) => s + (v.metrics.likeCount ?? 0) + (v.metrics.commentCount ?? 0) + (v.metrics.shareCount ?? 0), 0);\r\n\tconst top = videos.reduce((m, v) => (!m || v.metrics.playCount > m.metrics.playCount ? v : m), null);\r\n\n\tconst listings = (amazon[keyword] ?? []).filter((r) => r.asin);\r\n\tconst organic = listings.filter((r) => !r.isSponsored);\r\n\tconst medianPlays = median(plays);\r\n\tconst medianReviews = median(organic.map((r) => num(r.reviewCount)));\r\n\tconst ratings = organic.map((r) => num(r.ratingText)).filter(Number.isFinite);\r\n\n\tlet verdict = 'Weak TikTok signal';\r\n\tif (medianPlays >= cfg.hotMedianPlays) verdict = medianReviews !== null && medianReviews < cfg.openMedianReviews ? 'Hot on TikTok, open on Amazon' : 'Hot on TikTok, crowded on Amazon';\r\n\tif (!videos.length || !listings.length) verdict = 'Not enough data';\r\n\n\treturn {\r\n\t\tjson: {\r\n\t\t\tkeyword,\r\n\t\t\tverdict,\r\n\t\t\ttiktokVideos: videos.length,\r\n\t\t\ttiktokMedianPlays: medianPlays,\r\n\t\t\ttiktokEngagementRate: totalPlays ? +((engagements / totalPlays) * 100).toFixed(2) : null,\r\n\t\t\ttiktokRecentShare: videos.length ? +(videos.filter((v) => Date.parse(v.publishedAt) >= ninetyDaysAgo).length / videos.length).toFixed(2) : null,\r\n\t\t\ttopVideo: top?.postUrl ?? '',\r\n\t\t\tamazonResults: listings.length,\r\n\t\t\tamazonMedianPrice: median(organic.map((r) => num(r.priceAmount))),\r\n\t\t\tamazonAvgRating: ratings.length ? +(ratings.reduce((s, x) => s + x, 0) / ratings.length).toFixed(2) : null,\r\n\t\t\tamazonMedianReviews: medianReviews,\r\n\t\t\tamazonSponsoredShare: listings.length ? +((listings.length - organic.length) / listings.length).toFixed(2) : null,\r\n\t\t\tcheckedAt: new Date().toISOString(),\r\n\t\t},\r\n\t};\r\n});"
+      },
+      "id": "c1343743-1655-4549-8591-7f93b3c4cf05",
+      "name": "Score keywords",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('Config').first().json.googleSheetId }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "={{ $('Config').first().json.sheetName }}",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "keyword"
+          ],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "6129d8e3-36e0-4899-bb76-a8beda0a9821",
+      "name": "Save to Google Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1680,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Run now": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "TikTok searches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TikTok searches": {
+      "main": [
+        [
+          {
+            "node": "AntsData · TikTok search",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AntsData · TikTok search": {
+      "main": [
+        [
+          {
+            "node": "Amazon searches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Amazon searches": {
+      "main": [
+        [
+          {
+            "node": "AntsData · Amazon search",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AntsData · Amazon search": {
+      "main": [
+        [
+          {
+            "node": "Score keywords",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Score keywords": {
+      "main": [
+        [
+          {
+            "node": "Save to Google Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": [
+    {
+      "name": "AntsData"
+    },
+    {
+      "name": "TikTok"
+    },
+    {
+      "name": "Amazon"
+    },
+    {
+      "name": "Product research"
+    }
+  ]
+}

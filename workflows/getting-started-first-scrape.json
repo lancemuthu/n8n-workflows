@@ -1,0 +1,154 @@
+{
+  "name": "AntsData · Getting started: your first scrape",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Getting started: your first scrape\n\nA 5-node tour of the AntsData node. Run it once, then open each node to see what it did.\n\n1. **Check balance (free)** – create an **AntsData API** credential with your key. This call is free and confirms the key works.\n2. **What to scrape** – the input. One item = one target.\n3. **AntsData · Amazon product** – *Resource: Endpoint*, *Endpoint: amazon-scraper / product*. The fields below the endpoint come from the API schema (bold in the docs = required). The price per 1,000 records is shown in the endpoint list. *Options → Record Limit* caps how many records you pay for.\n4. **Keep the fields you need** – every result item also carries `_runId`, `_status` and `_billing.chargedCredits` (USD).\n\nNext: pick another endpoint (for example *tiktok-scraper / profile* with `username`). Fields, rules and tested inputs for all 79 endpoints: [endpoints.md](https://github.com/lancemuthu/n8n-nodes-antsdata/blob/main/docs/endpoints.md).\n\nCost: $0.0006 per run.",
+        "width": 520,
+        "height": 560
+      },
+      "id": "071e2d73-246e-4bd1-94a1-0bbe55d0f34a",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -500
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "b78aa263-9ce5-4bd0-8ca1-ac6399c25993",
+      "name": "Run now",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "account",
+        "operation": "getBalance"
+      },
+      "id": "f576c787-c3b3-4b2b-a9a8-8b921da0b8e2",
+      "name": "Check balance (free)",
+      "type": "CUSTOM.antsData",
+      "typeVersion": 1,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\n// One item per target. Amazon needs a delivery location inside the marketplace,\r\n// otherwise the page may say \"cannot be shipped\" and return no price.\r\nreturn [\r\n\t{ json: { productUrl: 'https://www.amazon.com/dp/B09LK1P1RD', marketplaceCountryCode: 'US', postalCode: '10001' } },\r\n];"
+      },
+      "id": "f63168b3-c728-4137-b8b3-2fc104944e8a",
+      "name": "What to scrape",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "endpoint",
+        "operation": "runAndWait",
+        "endpoint": "amazon-scraper/product",
+        "f_productUrl": "={{ $json.productUrl }}",
+        "f_marketplaceCountryCode": "={{ $json.marketplaceCountryCode }}",
+        "f_postalCode": "={{ $json.postalCode }}",
+        "options": {
+          "recordLimit": 1
+        }
+      },
+      "id": "075d62ae-7510-4251-a0ba-cd30617c9003",
+      "name": "AntsData · Amazon product",
+      "type": "CUSTOM.antsData",
+      "typeVersion": 1,
+      "position": [
+        720,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "\nconst p = $json;\r\nreturn {\r\n\tjson: {\r\n\t\ttitle: p.title,\r\n\t\tprice: p.buybox?.buyboxPriceAmount ?? p.priceAmount ?? null,\r\n\t\tcurrency: p.currency ?? null,\r\n\t\tavailability: p.availability ?? null,\r\n\t\trating: p.rating ?? null,\r\n\t\treviewCount: p.reviewCount ?? null,\r\n\t\tasin: p.asin,\r\n\t\trunId: p._runId,\r\n\t\tcostUsd: p._billing?.chargedCredits ?? null,\r\n\t},\r\n};"
+      },
+      "id": "53d6e8ab-10c3-443d-8c41-b19780c61926",
+      "name": "Keep the fields you need",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Run now": {
+      "main": [
+        [
+          {
+            "node": "Check balance (free)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check balance (free)": {
+      "main": [
+        [
+          {
+            "node": "What to scrape",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "What to scrape": {
+      "main": [
+        [
+          {
+            "node": "AntsData · Amazon product",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AntsData · Amazon product": {
+      "main": [
+        [
+          {
+            "node": "Keep the fields you need",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": [
+    {
+      "name": "AntsData"
+    },
+    {
+      "name": "Getting started"
+    }
+  ]
+}
